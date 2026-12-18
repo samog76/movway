@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import {
   normaliseBackendUrl,
   backendOnly,
+  describeBackendError,
+  OmssError,
   loadBackendUrl,
   saveBackendUrl,
   resolveUrl,
@@ -169,5 +171,46 @@ describe("backend-only builds", () => {
     vi.stubEnv("VITE_STREAMING_BACKEND_ONLY", "TRUE");
     expect(backendOnly()).toBe(true);
     vi.unstubAllEnvs();
+  });
+});
+
+describe("describing a backend's refusal", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads CinePro's no-sources reply instead of blaming TMDB", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "NO_SOURCES_AVAILABLE",
+              message: "No streaming sources found for TMDB ID: 27205",
+              details: { providersChecked: 14, allProvidersFailed: true },
+            },
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const error = await fetchMovieSources("https://cine.example.com", 27205).catch((e) => e);
+    expect(error).toBeInstanceOf(OmssError);
+    expect(describeBackendError(error)).toBe(
+      "The streaming backend found no sources for this title after checking 14 providers."
+    );
+    expect(describeBackendError(error)).not.toMatch(/TMDB/);
+  });
+
+  it("names other refusals by their code, or by status when the body is not JSON", () => {
+    expect(describeBackendError(new OmssError(500, "INTERNAL", null, "boom"))).toBe(
+      "The streaming backend refused the request (INTERNAL): boom"
+    );
+    expect(describeBackendError(new OmssError(502, null, null, "OMSS 502"))).toBe(
+      "The streaming backend refused the request (HTTP 502): OMSS 502"
+    );
+  });
+
+  it("calls an unreachable backend unreachable", () => {
+    expect(describeBackendError(new TypeError("Failed to fetch"))).toMatch(/could not be reached/);
   });
 });

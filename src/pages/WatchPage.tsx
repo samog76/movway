@@ -24,13 +24,12 @@ import {
 } from "@/lib/providers";
 import { upsertWatchEntry } from "@/lib/continueWatching";
 import NativePlayer from "@/components/NativePlayer";
-import { backendOnly, fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/omss";
+import { backendOnly, describeBackendError, fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/omss";
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
 import { Loader2, Star } from "lucide-react";
 import { TitleArt } from "@/components/HeroSection";
-import { describeFault } from "@/lib/faults";
 import MyListButton from "@/components/MyListButton";
 import { useState, useEffect, useMemo, useRef, useCallback, ReactNode } from "react";
 
@@ -316,7 +315,7 @@ export default function WatchPage() {
                   {nativeUnplayable
                     ? `The streaming backend offered sources, but none would play: ${nativeUnplayable}`
                     : streamsError
-                      ? `The streaming backend could not provide this title (${describeFault(streamsErr).cause}).`
+                      ? describeBackendError(streamsErr)
                       : "The streaming backend returned no sources for this title."}
                 </span>
               </div>

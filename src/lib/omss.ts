@@ -124,10 +124,55 @@ export function rankSources(sources: OmssSource[]): OmssSource[] {
   });
 }
 
+/** A backend's refusal, with the code and detail an OMSS error body carries. */
+export class OmssError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    readonly providersChecked: number | null,
+    message: string
+  ) {
+    super(message);
+    this.name = "OmssError";
+  }
+}
+
 async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`OMSS ${res.status}`);
+  if (!res.ok) {
+    let body: { error?: { code?: string; message?: string; details?: { providersChecked?: number } } } = {};
+    try {
+      body = await res.json();
+    } catch {
+      // Not JSON — a proxy's or host's error page. The status says enough.
+    }
+    throw new OmssError(
+      res.status,
+      body.error?.code ?? null,
+      body.error?.details?.providersChecked ?? null,
+      body.error?.message ?? `OMSS ${res.status}`
+    );
+  }
   return (await res.json()) as T;
+}
+
+/**
+ * Why the backend gave nothing, in words for the watch page. Kept apart from
+ * lib/faults, which describes TMDB failures: an OMSS refusal is not one.
+ */
+export function describeBackendError(error: unknown): string {
+  if (error instanceof OmssError) {
+    if (error.code === "NO_SOURCES_AVAILABLE") {
+      const checked = error.providersChecked ? ` after checking ${error.providersChecked} providers` : "";
+      return `The streaming backend found no sources for this title${checked}.`;
+    }
+    return `The streaming backend refused the request (${error.code ?? `HTTP ${error.status}`}): ${error.message}`;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(message)) {
+    return "The streaming backend could not be reached. It may be asleep or down; try again in a minute.";
+  }
+  return `The streaming backend could not provide this title: ${message || "unknown error"}.`;
 }
 
 function shape(raw: Partial<OmssSources> | null, backendUrl: string): OmssSources {
