@@ -408,11 +408,13 @@ grep -rho "some-string-from-your-change" /tmp/check/assets/public/assets/*.js | 
 
 ### Staging, before anything reaches main
 
-- **Website.** Vercel builds a preview of every pushed branch. A branch's
-  stable address is `movway-git-<branch>-samog76s-projects.vercel.app` (for
-  this work, `movway-git-claude-new-session-fukduu-samog76s-projects.vercel.app`).
-  Previews are behind Vercel's deployment protection: they open for someone
-  signed in to the Vercel account, and show a login page to everyone else.
+- **Website: https://movway-staging.vercel.app** — the Vercel project
+  `movway-staging`, building the app (Vite, repository root, `dist`) from a
+  chosen branch and deployed as that project's production, so it opens without
+  a Vercel login; its previews stay login-protected. Redeploy it to a newer
+  commit or branch from Vercel or with a production deployment of that ref.
+  Do not use the `movway` project for this: it is rooted at `download-site/`,
+  so its previews show the APK download page, not the app.
 - **TV app.** `npm run tv:staging` builds `app-staging.apk`: package
   `app.movway.tv.staging`, named "Movway Staging", signed with the debug key.
   It installs beside the real app rather than over it, so its storage, lists
