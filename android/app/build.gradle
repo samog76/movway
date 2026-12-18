@@ -44,6 +44,17 @@ android {
                 ? signingConfigs.release
                 : signingConfigs.debug
         }
+        // A test build that installs beside the real app instead of over it:
+        // its own package id and name ("Movway Staging", from src/staging),
+        // so trying a change on a TV never touches the household's lists or
+        // its signing. Build with `./gradlew assembleStaging`.
+        staging {
+            initWith release
+            applicationIdSuffix ".staging"
+            versionNameSuffix "-staging"
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
 }
 

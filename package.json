@@ -14,6 +14,7 @@
     "build:tv": "VITE_NATIVE=1 vite build",
     "tv:sync": "npm run build:tv && cap sync android",
     "tv:apk": "npm run tv:sync && cd android && ./gradlew assembleRelease",
+    "tv:staging": "npm run tv:sync && cd android && ./gradlew assembleStaging",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {

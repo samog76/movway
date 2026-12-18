@@ -406,6 +406,19 @@ grep -rho "some-string-from-your-change" /tmp/check/assets/public/assets/*.js | 
 
 ---
 
+### Staging, before anything reaches main
+
+- **Website.** Vercel builds a preview of every pushed branch. A branch's
+  stable address is `movway-git-<branch>-samog76s-projects.vercel.app` (for
+  this work, `movway-git-claude-new-session-fukduu-samog76s-projects.vercel.app`).
+  Previews are behind Vercel's deployment protection: they open for someone
+  signed in to the Vercel account, and show a login page to everyone else.
+- **TV app.** `npm run tv:staging` builds `app-staging.apk`: package
+  `app.movway.tv.staging`, named "Movway Staging", signed with the debug key.
+  It installs beside the real app rather than over it, so its storage, lists
+  and signing are its own. Sideload it, test, uninstall. It is never copied
+  into `download-site/`.
+
 ## 8b. How the in-app updater works
 
 Movway is sideloaded, so nothing updates it. `Settings → Updates` checks for a newer build and

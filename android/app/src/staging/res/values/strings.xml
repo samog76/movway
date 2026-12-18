@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Staging build only: tells it apart from the real app on the TV. -->
+    <string name="app_name">Movway Staging</string>
+    <string name="title_activity_main">Movway Staging</string>
+</resources>
