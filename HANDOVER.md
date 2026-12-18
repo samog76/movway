@@ -415,6 +415,10 @@ grep -rho "some-string-from-your-change" /tmp/check/assets/public/assets/*.js | 
   commit or branch from Vercel or with a production deployment of that ref.
   Do not use the `movway` project for this: it is rooted at `download-site/`,
   so its previews show the APK download page, not the app.
+  Its `VITE_STREAMING_BACKEND_URL` is set to the Render CinePro Core
+  (`https://cinepro-core-5kv0.onrender.com`), so staging asks that backend
+  first. As of 2026-12-18 it answers "no sources" for every title tried, and
+  the page falls back to the embeds after about ten seconds.
 - **TV app.** `npm run tv:staging` builds `app-staging.apk`: package
   `app.movway.tv.staging`, named "Movway Staging", signed with the debug key.
   It installs beside the real app rather than over it, so its storage, lists
