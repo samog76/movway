@@ -44,6 +44,11 @@ hls.js, so play, pause, seek, subtitles and volume are ordinary operations on an
 element the app owns. This is the only arrangement where a remote can drive
 playback.
 
+It is also the only arrangement without ads: no third party's page is loaded,
+so nothing can open a pop-up. To make it the default for every visitor of a web
+build, set `VITE_STREAMING_BACKEND_URL` to the backend's https address in the
+build environment (see `.env.example`).
+
 The backend needs a TMDB key and must be reachable from the TV **over https**:
 the Android build serves itself from `https://localhost` with mixed content
 disabled, so a plain `http://` address is blocked by the WebView before a

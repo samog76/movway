@@ -43,6 +43,20 @@ describe("backend address", () => {
     saveBackendUrl("");
     expect(loadBackendUrl()).toBe("");
   });
+  it("falls back to the address the build ships with", () => {
+    vi.stubEnv("VITE_STREAMING_BACKEND_URL", "https://cine.example.com/");
+    try {
+      expect(loadBackendUrl()).toBe("https://cine.example.com");
+      // A device's own setting still wins over the build's default.
+      saveBackendUrl("https://home.example.net");
+      expect(loadBackendUrl()).toBe("https://home.example.net");
+      // Clearing it returns to the default rather than to no backend.
+      saveBackendUrl("");
+      expect(loadBackendUrl()).toBe("https://cine.example.com");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe("resolving proxy paths", () => {

@@ -5,6 +5,7 @@ import {
   checkBackend,
   isReachableFromPackagedApp,
   loadBackendUrl,
+  defaultBackendUrl,
   normaliseBackendUrl,
   saveBackendUrl,
 } from "@/lib/omss";
@@ -58,7 +59,10 @@ export default function SettingsPage() {
             Point Movway at an OMSS backend — a CinePro Core instance, for example — and it will
             play the stream itself instead of embedding someone else's player. That is what makes
             the on-screen controls work with a remote: play, pause, seek and subtitles all act on
-            Movway's own video. Leave this empty and the embedded players are used as before.
+            Movway's own video, with no third-party player or its ads in the way.{" "}
+            {defaultBackendUrl()
+              ? `This build plays through ${defaultBackendUrl()} unless you enter another address; clear the field to return to it.`
+              : "Leave this empty and the embedded players are used as before."}
           </p>
         </div>
 

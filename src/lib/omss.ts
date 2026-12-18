@@ -70,9 +70,20 @@ export function isReachableFromPackagedApp(url: string): boolean {
   return /^https:\/\//i.test(value) || /^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/i.test(value);
 }
 
+/**
+ * The address a build ships with, from VITE_STREAMING_BACKEND_URL. Set it in
+ * the web host's environment and every visitor plays through Movway's own
+ * player, with no third-party page and its ads in the way, without visiting
+ * Settings. Read at call time so tests can stub it.
+ */
+export function defaultBackendUrl(): string {
+  return normaliseBackendUrl((import.meta.env.VITE_STREAMING_BACKEND_URL as string | undefined) ?? "");
+}
+
+/** The device's own setting if it has one, else the build's default. */
 export function loadBackendUrl(): string {
-  if (typeof localStorage === "undefined") return "";
-  return localStorage.getItem(BACKEND_KEY) ?? "";
+  const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(BACKEND_KEY);
+  return stored || defaultBackendUrl();
 }
 
 export function saveBackendUrl(url: string): void {

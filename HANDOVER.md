@@ -153,6 +153,24 @@ Render's free plan sleeps after ~15 minutes idle, so the first title after a bre
 hostname, and no cold starts. Supabase is **not** viable — it hosts Postgres, Auth, Storage
 and Deno edge functions, not a long-running Node server.
 
+**Measured 2026-12-18: the sources block cloud servers.** The fork ran here
+(cloud container, unrestricted network) and all 14 of its sources returned
+nothing for Inception. Probing the sites it scrapes showed why: Cloudflare 403s
+(vixsrc.to, peachify.top, streams.icefy.top), 451 from anyembed, and timeouts
+or refused tunnels from api.videasy.net, cloudnestra.com and others. Render is
+a cloud server too, so expect the same there. **A machine on a home connection
+behind a Cloudflare Tunnel is now the recommended host:** to these sites it
+looks like an ordinary viewer.
+
+**Making it the default for every web visitor.** Set
+`VITE_STREAMING_BACKEND_URL` (https) in the web host's build environment. Every
+visitor then plays through Movway's own player, with no third-party page and no
+ads, without opening Settings; a device's own Settings address still wins. The
+watch page waits for the backend's answer before mounting anything, and falls
+back to the embeds only when it fails or offers nothing playable. Verified in a
+browser against a stand-in backend: no iframe, the film played, clicks paused
+and resumed it, and no third-party host was contacted.
+
 ---
 
 ## 5. Where everything lives

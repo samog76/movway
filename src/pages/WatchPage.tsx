@@ -28,7 +28,7 @@ import { fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/om
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
-import { Star } from "lucide-react";
+import { Loader2, Star } from "lucide-react";
 import { TitleArt } from "@/components/HeroSection";
 import MyListButton from "@/components/MyListButton";
 import { useState, useEffect, useMemo, useRef, useCallback, ReactNode } from "react";
@@ -120,7 +120,7 @@ export default function WatchPage() {
   const [backendUrl] = useState(() => loadBackendUrl());
   const [nativeUnplayable, setNativeUnplayable] = useState<string | null>(null);
 
-  const { data: streams, isError: streamsError } = useQuery({
+  const { data: streams, isError: streamsError, isLoading: streamsLoading } = useQuery({
     queryKey: ["omss", backendUrl, type, tmdbId, season, episode],
     queryFn: ({ signal }) =>
       isTV
@@ -184,6 +184,13 @@ export default function WatchPage() {
   const playableStreams = streams?.sources ?? [];
   const useNativePlayer =
     backendUrl.length > 0 && !nativeUnplayable && !streamsError && playableStreams.length > 0;
+  /**
+   * With a backend configured, wait for its answer before mounting an embed.
+   * Mounting one meanwhile loads the third party's page and its ad scripts,
+   * and a click in that window can open an ad even though the native player
+   * is about to take over.
+   */
+  const awaitingBackend = backendUrl.length > 0 && streamsLoading;
 
   /**
    * Season summaries for the picker. TMDB lists empty and placeholder seasons,
@@ -294,7 +301,12 @@ export default function WatchPage() {
         {/* ── Player ── */}
         <div className="mx-auto max-w-[1400px] space-y-3">
           <div className="overflow-hidden rounded-2xl bg-black shadow-2xl shadow-black/60 ring-1 ring-white/10">
-            {useNativePlayer ? (
+            {awaitingBackend ? (
+              <div className="flex aspect-video w-full flex-col items-center justify-center gap-3">
+                <Loader2 className="h-9 w-9 animate-spin text-white" />
+                <span className="text-sm font-medium text-white/70">Finding a stream</span>
+              </div>
+            ) : useNativePlayer ? (
               <NativePlayer
                 sources={playableStreams}
                 subtitles={streams?.subtitles ?? []}
