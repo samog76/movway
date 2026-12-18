@@ -160,6 +160,7 @@ and Deno edge functions, not a long-running Node server.
 | Path | What it does |
 |---|---|
 | `src/lib/tv.ts` | The D-pad. Geometric focus walker with zones, key-code translation for real remote hardware, focus seeding. The most subtle file in the project. |
+| `android/.../PopupGuardPlugin.java` | Refuses ad pop-ups and redirects inside the TV app's WebView. See §6d. |
 | `src/components/TopNav.tsx` | Glass navigation bar, the phone tab bar, and Back handling while the remote is in the bar. |
 | `src/lib/omss.ts` | Client for the streaming backend. Fetches sources, resolves proxy paths, ranks sources, flags addresses the packaged app can't reach. |
 | `src/components/NativePlayer.tsx` | Movway's own player: `<video>` + hls.js, controls that genuinely work, falls through to the next source on failure. |
@@ -261,10 +262,51 @@ framed and top-level:
   fails is not abandoned automatically. The watch page says so under the
   player and points at the source picker.
 
-**Not yet known: what its pop-ups do inside the TV app.** The Android WebView
-uses Capacitor's defaults, with no pop-up handling of its own. Try one click
-on a real device before shipping. If it leaves the app, blocking new windows
-in `MainActivity` is the fix, or move it out of first place.
+Re-measured 2026-12-18 from a different network, it **did** play (a stream
+loaded and ran) with no pop-ups in eight clicks, though its ad scripts still
+loaded. Ad networks rotate and cap by visitor, so neither run is the rule.
+What its pop-ups do on a TV is now handled by the guard in §6d.
+
+## 6d. Ads, pop-ups and the pop-up guard
+
+Every embedded source makes money from ads, and the players are built so the
+page that embeds them cannot remove them. Measured 2026-12-18, Inception,
+framed exactly as Movway frames them, four clicks per run, two runs, with a
+browser that does not announce itself as automated:
+
+| Source | What it does | Plays from the test network | Accepts a sandbox |
+|---|---|---|---|
+| vidsrc.mov | Loads ad scripts from throwaway domains (`.rest`, `tagivi.com`, others) and a tracker. Opened pop-ups on most clicks in October; none in December. | yes in December, no in October | no: "This content can't be embedded in a sandboxed frame" |
+| VidLink | Loads intellipopup.com, a pop-under network, plus adscore, Yandex Metrica and Clarity. Opened a window on the first click in both runs. | yes | no: "Please Disable Sandbox" |
+| VidCore | No third-party ad network, but its own page carries a pop-under routine built to beat blockers: an ad-blocker bait element, a fallback that opens the ad by submitting a hidden form to a new tab, and a fresh `window.open` borrowed from a throwaway iframe when the page's own has been replaced. | blocked by Cloudflare | not testable |
+| VidAPI | Ad scripts from throwaway domains (`.cfd`, `.rest`) and histats. | never (see §6b) | no: "Playback blocked" |
+| VixSrc | Only Cloudflare's bot check loaded. | blocked by Cloudflare | not testable |
+
+**On the web there is no fix from Movway's side.** A cross-origin iframe's
+clicks are its own; the browser's pop-up blocker lets a pop-up through when it
+follows a click; a JavaScript wrapper around `window.open` is exactly what
+VidCore's routine is written to get around; and the one real control, the
+`sandbox` attribute, makes three of the five refuse to play. A viewer on the
+web can install uBlock Origin. The ad-free path is the streaming backend (§4):
+the native player plays the stream itself, with no third party's page in it.
+
+**In the TV app the WebView is Movway's, so it can refuse.**
+`PopupGuardPlugin` (registered in `MainActivity`) does two things below
+anything a player's scripts can see or detect:
+
+1. Switches multi-window support on and declines every `onCreateWindow`, so
+   `window.open`, `target=_blank` links and pop-under form submissions get
+   nothing. Before, with multi-window off, the WebView loaded a pop-up's
+   address in place of the app.
+2. Cancels any navigation of the app's own page off `https://localhost`
+   through Capacitor's `shouldOverrideLoad` hook. Before, Capacitor passed
+   such addresses to Android, which opened a browser over the app, or the Play
+   Store for `intent:` and `market:` links. The decision lives in
+   `NavigationPolicy`, plain Java with JVM unit tests.
+
+Players load in iframes, which neither path involves, so playback is
+unaffected; the guard was compiled and unit-tested but not yet run on a TV.
+Each refusal is logged: `adb logcat -s MovwayPopupGuard`.
 
 ## 7. Traps that cost real time
 
