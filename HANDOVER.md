@@ -417,8 +417,10 @@ grep -rho "some-string-from-your-change" /tmp/check/assets/public/assets/*.js | 
   so its previews show the APK download page, not the app.
   Its `VITE_STREAMING_BACKEND_URL` is set to the Render CinePro Core
   (`https://cinepro-core-5kv0.onrender.com`), so staging asks that backend
-  first. As of 2026-12-18 it answers "no sources" for every title tried, and
-  the page falls back to the embeds after about ten seconds.
+  first, and `VITE_STREAMING_BACKEND_ONLY=true` turns the embed fallback off
+  there: the watch page plays CinePro's stream in Movway's own player or says
+  "No stream found", and never loads a source's player. As of 2026-12-18
+  CinePro answers "no sources" for every title tried, so staging plays nothing.
 - **TV app.** `npm run tv:staging` builds `app-staging.apk`: package
   `app.movway.tv.staging`, named "Movway Staging", signed with the debug key.
   It installs beside the real app rather than over it, so its storage, lists

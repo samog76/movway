@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import {
   normaliseBackendUrl,
+  backendOnly,
   loadBackendUrl,
   saveBackendUrl,
   resolveUrl,
@@ -157,5 +158,16 @@ describe("addresses the packaged app can actually reach", () => {
 
   it("treats no address as nothing to reach", () => {
     expect(isReachableFromPackagedApp("")).toBe(false);
+  });
+});
+
+describe("backend-only builds", () => {
+  it("keep the embed fallback unless the flag is exactly true", () => {
+    expect(backendOnly()).toBe(false);
+    vi.stubEnv("VITE_STREAMING_BACKEND_ONLY", "yes");
+    expect(backendOnly()).toBe(false);
+    vi.stubEnv("VITE_STREAMING_BACKEND_ONLY", "TRUE");
+    expect(backendOnly()).toBe(true);
+    vi.unstubAllEnvs();
   });
 });

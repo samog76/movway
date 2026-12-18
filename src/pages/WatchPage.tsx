@@ -24,12 +24,13 @@ import {
 } from "@/lib/providers";
 import { upsertWatchEntry } from "@/lib/continueWatching";
 import NativePlayer from "@/components/NativePlayer";
-import { fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/omss";
+import { backendOnly, fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/omss";
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
 import { Loader2, Star } from "lucide-react";
 import { TitleArt } from "@/components/HeroSection";
+import { describeFault } from "@/lib/faults";
 import MyListButton from "@/components/MyListButton";
 import { useState, useEffect, useMemo, useRef, useCallback, ReactNode } from "react";
 
@@ -120,7 +121,7 @@ export default function WatchPage() {
   const [backendUrl] = useState(() => loadBackendUrl());
   const [nativeUnplayable, setNativeUnplayable] = useState<string | null>(null);
 
-  const { data: streams, isError: streamsError, isLoading: streamsLoading } = useQuery({
+  const { data: streams, isError: streamsError, error: streamsErr, isLoading: streamsLoading } = useQuery({
     queryKey: ["omss", backendUrl, type, tmdbId, season, episode],
     queryFn: ({ signal }) =>
       isTV
@@ -191,6 +192,8 @@ export default function WatchPage() {
    * is about to take over.
    */
   const awaitingBackend = backendUrl.length > 0 && streamsLoading;
+  /** A backend-only build shows why nothing plays rather than falling back to an embed. */
+  const noBackendStream = backendUrl.length > 0 && backendOnly() && !awaitingBackend && !useNativePlayer;
 
   /**
    * Season summaries for the picker. TMDB lists empty and placeholder seasons,
@@ -306,6 +309,17 @@ export default function WatchPage() {
                 <Loader2 className="h-9 w-9 animate-spin text-white" />
                 <span className="text-sm font-medium text-white/70">Finding a stream</span>
               </div>
+            ) : noBackendStream ? (
+              <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 px-6 text-center">
+                <span className="text-lg font-semibold text-white">No stream found</span>
+                <span className="max-w-md text-sm text-white/60">
+                  {nativeUnplayable
+                    ? `The streaming backend offered sources, but none would play: ${nativeUnplayable}`
+                    : streamsError
+                      ? `The streaming backend could not provide this title (${describeFault(streamsErr).cause}).`
+                      : "The streaming backend returned no sources for this title."}
+                </span>
+              </div>
             ) : useNativePlayer ? (
               <NativePlayer
                 sources={playableStreams}
@@ -330,56 +344,59 @@ export default function WatchPage() {
           </div>
 
           {/* ── Source and subtitles ── */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Control label="Source">
-              <select
-                value={provider.id}
-                onChange={(e) => handleProviderChange(e.target.value)}
-                className={selectClass}
+          {/* Embed controls mean nothing in a backend-only build: no embed is ever shown. */}
+          {!(backendUrl.length > 0 && backendOnly()) && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Control label="Source">
+                <select
+                  value={provider.id}
+                  onChange={(e) => handleProviderChange(e.target.value)}
+                  className={selectClass}
+                >
+                  {VIDEO_PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Control>
+
+              <Control
+                label="Subtitles"
+                hint={provider.supportsSubtitles ? undefined : "This source doesn't support default subtitles"}
               >
-                {VIDEO_PROVIDERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Control>
+                <select
+                  value={subtitle}
+                  onChange={(e) => handleSubtitleChange(e.target.value)}
+                  disabled={!provider.supportsSubtitles}
+                  className={selectClass}
+                >
+                  {SUBTITLE_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </Control>
 
-            <Control
-              label="Subtitles"
-              hint={provider.supportsSubtitles ? undefined : "This source doesn't support default subtitles"}
-            >
-              <select
-                value={subtitle}
-                onChange={(e) => handleSubtitleChange(e.target.value)}
-                disabled={!provider.supportsSubtitles}
-                className={selectClass}
-              >
-                {SUBTITLE_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.label}
-                  </option>
-                ))}
-              </select>
-            </Control>
-
-            <span className="ml-auto text-sm text-white/45">
-              {useNativePlayer ? streams?.sources[0]?.provider?.name ?? "Direct" : provider.name}
-              {isTV && ` · S${season} · E${episode}`}
-            </span>
-
-            {!provider.supportsSubtitles && (
-              <span className="w-full text-xs text-white/45">
-                Use the player's own subtitle menu for this source.
+              <span className="ml-auto text-sm text-white/45">
+                {useNativePlayer ? streams?.sources[0]?.provider?.name ?? "Direct" : provider.name}
+                {isTV && ` · S${season} · E${episode}`}
               </span>
-            )}
-            {!useNativePlayer && provider.reportsPlayback === false && (
-              <span className="w-full text-xs text-white/45">
-                {provider.name} doesn't report whether it is playing, so Movway won't switch away from it
-                on its own. If it doesn't start, pick another source above.
-              </span>
-            )}
-          </div>
+
+              {!provider.supportsSubtitles && (
+                <span className="w-full text-xs text-white/45">
+                  Use the player's own subtitle menu for this source.
+                </span>
+              )}
+              {!useNativePlayer && provider.reportsPlayback === false && (
+                <span className="w-full text-xs text-white/45">
+                  {provider.name} doesn't report whether it is playing, so Movway won't switch away from it
+                  on its own. If it doesn't start, pick another source above.
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ── Title ── */}

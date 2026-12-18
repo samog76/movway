@@ -80,6 +80,16 @@ export function defaultBackendUrl(): string {
   return normaliseBackendUrl((import.meta.env.VITE_STREAMING_BACKEND_URL as string | undefined) ?? "");
 }
 
+/**
+ * VITE_STREAMING_BACKEND_ONLY=true: never fall back to an embedded player.
+ * When the backend has nothing playable the watch page says so instead of
+ * loading a third party's player and its ads. Off unless set, so a build
+ * without it keeps the fallback.
+ */
+export function backendOnly(): boolean {
+  return String(import.meta.env.VITE_STREAMING_BACKEND_ONLY ?? "").toLowerCase() === "true";
+}
+
 /** The device's own setting if it has one, else the build's default. */
 export function loadBackendUrl(): string {
   const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(BACKEND_KEY);
