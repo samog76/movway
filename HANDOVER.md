@@ -334,7 +334,12 @@ With no commands to send, the controls work through the URL as in August:
 pause unloads the frame, play reloads it at the stopped position (`startAt`),
 seek reloads it at the target, and scrubbing commits only once the handle
 settles. Enabled per source by `VITE_SCREEN_GUARD_SOURCES`; staging guards
-VidCore and leads with it (`VITE_DEFAULT_PROVIDER=vidcore`). In a browser test,
+VidCore and VidLink and leads with VidCore (`VITE_DEFAULT_PROVIDER=vidcore`).
+The owner confirmed VidCore plays behind the guard, with the visible reload
+on every pause and seek. That reload cannot be avoided: VidCore's player reads
+`{ command }` messages, but its `play`, `pause`, `seek`, `volume` and `mute`
+branches are empty, and only `getStatus` answers (time, duration, playing).
+It does send real `timeupdate` telemetry, so the clock and scrub bar are true. In a browser test,
 three clicks on a guarded VidLink opened no pop-ups (unguarded, its first click
 always did). The catch: sources that only start after a click inside them
 (VidLink, measured; vidsrc.mov's play button) never start behind the guard, so
