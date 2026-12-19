@@ -17,6 +17,7 @@ function mount(over: Partial<React.ComponentProps<typeof GuardedEmbedPlayer>> = 
     <GuardedEmbedPlayer
       embedUrl="https://vidcore.io/movie/27205?autoPlay=true"
       frameKey="vidcore|1"
+      liftKey="vidcore|movie|27205"
       title="Inception"
       iframeRef={createRef<HTMLIFrameElement>()}
       provider={getProvider("vidcore")}
@@ -69,26 +70,39 @@ describe("GuardedEmbedPlayer", () => {
     expect(onSeekTo.mock.calls).toEqual([[900]]);
   });
 
-  it("can be lifted for one load when a source only starts after a click inside it", () => {
-    const { container, rerender } = mount();
+  it("stays lifted across Movway's reloads of the same title, then guards a new one", () => {
+    const props = (frameKey: string, liftKey: string) => ({
+      embedUrl: `https://vidlink.pro/movie/27205?startAt=${frameKey}`,
+      frameKey,
+      liftKey,
+      title: "Inception",
+      iframeRef: createRef<HTMLIFrameElement>(),
+      provider: getProvider("vidlink"),
+      playback: { position: 300, duration: 8880, reported: false },
+      paused: false,
+      onTogglePlay: vi.fn(),
+      onSeekTo: vi.fn(),
+      onSeekBy: vi.fn(),
+    });
+    const { container, rerender } = render(<GuardedEmbedPlayer {...props("1", "vidlink|movie|27205")} />);
     fireEvent.click(screen.getByText(/Player not starting/));
     expect(container.querySelector("[data-screen-guard]")).toBeNull();
+
+    // A seek reloads the frame: still lifted, and the viewer is told to tap.
+    rerender(<GuardedEmbedPlayer {...props("2", "vidlink|movie|27205")} />);
+    expect(container.querySelector("[data-screen-guard]")).toBeNull();
     expect(container.querySelector("iframe")!.className).not.toContain("pointer-events-none");
-    // The next load is guarded again.
-    rerender(
-      <GuardedEmbedPlayer
-        embedUrl="https://vidcore.io/movie/27205?autoPlay=true&startAt=300"
-        frameKey="vidcore|2"
-        title="Inception"
-        iframeRef={createRef<HTMLIFrameElement>()}
-        provider={getProvider("vidcore")}
-        playback={{ position: 300, duration: 8880, reported: false }}
-        paused={false}
-        onTogglePlay={vi.fn()}
-        onSeekTo={vi.fn()}
-        onSeekBy={vi.fn()}
-      />
-    );
+    expect(screen.getByText("Tap the video to continue")).toBeTruthy();
+
+    // A different title is guarded again.
+    rerender(<GuardedEmbedPlayer {...props("3", "vidlink|movie|603")} />);
+    expect(container.querySelector("[data-screen-guard]")).not.toBeNull();
+  });
+
+  it("can be turned back on by hand", () => {
+    const { container } = mount();
+    fireEvent.click(screen.getByText(/Player not starting/));
+    fireEvent.click(screen.getByText(/Turn the guard back on/));
     expect(container.querySelector("[data-screen-guard]")).not.toBeNull();
   });
 

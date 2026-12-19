@@ -376,6 +376,7 @@ export default function WatchPage() {
               <GuardedEmbedPlayer
                 embedUrl={embedUrl}
                 frameKey={resetKey}
+                liftKey={`${provider.id}|${type}|${tmdbId}|${season}|${episode}`}
                 title={title}
                 iframeRef={iframeRef}
                 provider={provider}

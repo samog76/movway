@@ -7,6 +7,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  ShieldCheck,
   ShieldOff,
   SkipForward,
 } from "lucide-react";
@@ -22,6 +23,13 @@ interface Props {
   /** Empty while paused: unloading the frame is what stops playback. */
   embedUrl: string;
   frameKey: string;
+  /**
+   * The title and source. Lifting the guard lasts until this changes, not just
+   * for one load: Movway's pause and seek reload the frame, and a source that
+   * needs a tap inside it to start would otherwise be guarded again after every
+   * seek, sitting paused at the right time with no way to tap it.
+   */
+  liftKey: string;
   title: string;
   iframeRef: React.RefObject<HTMLIFrameElement | null>;
   provider: VideoProvider;
@@ -50,13 +58,15 @@ const HIDE_CONTROLS_MS = 3000;
  * from the player's telemetry when it sends any, and from a local clock when
  * it does not.
  *
- * Some sources will not start until someone clicks inside them. For those the
- * guard can be lifted for the current load, which hands clicks — and the ad
- * they may open — back to the source.
+ * Some sources will not start until someone clicks inside them, on every load.
+ * For those the guard can be lifted for the title, which hands clicks — and the
+ * ad they may open — back to the source; after each reload a hint asks for the
+ * tap that starts it again at the new position.
  */
 export default function GuardedEmbedPlayer({
   embedUrl,
   frameKey,
+  liftKey,
   title,
   iframeRef,
   provider,
@@ -70,14 +80,25 @@ export default function GuardedEmbedPlayer({
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [lifted, setLifted] = useState(false);
+  const [tapHint, setTapHint] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const hideTimer = useRef<number>();
   const seekTimer = useRef<number>();
 
-  // Every load starts guarded again.
-  useEffect(() => setLifted(false), [frameKey]);
+  // A new title or source starts guarded again.
+  useEffect(() => setLifted(false), [liftKey]);
+
+  // With the guard lifted, a reload of a tap-to-start source waits for a tap.
+  useEffect(() => {
+    if (!lifted || !embedUrl) return;
+    setTapHint(true);
+    const t = window.setTimeout(() => setTapHint(false), 8000);
+    return () => window.clearTimeout(t);
+    // Only a new load raises the hint, not lifting itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameKey]);
 
   const duration = playback.duration ?? fallbackDuration ?? 0;
   const position = scrub ?? playback.position;
@@ -219,7 +240,9 @@ export default function GuardedEmbedPlayer({
             {formatTime(position)}
             {duration > 0 && <span className="text-white/45"> / {formatTime(duration)}</span>}
           </span>
-          <span className="ml-auto text-xs text-white/40">{provider.name} · guarded</span>
+          <span className="ml-auto text-xs text-white/40">
+            {provider.name} · {lifted ? "guard off" : "guarded"}
+          </span>
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
@@ -230,6 +253,22 @@ export default function GuardedEmbedPlayer({
           </button>
         </div>
       </div>
+
+      {lifted && tapHint && embedUrl && (
+        <div className="glass pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-medium text-white">
+          Tap the video to continue
+        </div>
+      )}
+
+      {lifted && (
+        <button
+          type="button"
+          onClick={() => setLifted(false)}
+          className="glass absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white/80 opacity-0 transition-opacity hover:text-white focus-visible:opacity-100 group-hover/player:opacity-100"
+        >
+          <ShieldCheck size={13} /> Turn the guard back on
+        </button>
+      )}
 
       {/* ── Escape hatch for sources that only start after a click inside them ── */}
       {!lifted && embedUrl && (

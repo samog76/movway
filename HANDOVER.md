@@ -343,7 +343,12 @@ It does send real `timeupdate` telemetry, so the clock and scrub bar are true. I
 three clicks on a guarded VidLink opened no pop-ups (unguarded, its first click
 always did). The catch: sources that only start after a click inside them
 (VidLink, measured; vidsrc.mov's play button) never start behind the guard, so
-it has a "Player not starting? Let me tap it" escape that lifts it for one load.
+it has a "Player not starting? Let me tap it" escape that lifts it for the
+title. It stays lifted across Movway's reloads, because VidLink needs a tap
+inside it on every load: seeking reloads it at the new `startAt` (its code does
+honour `startAt` over saved progress when it is above 1), then "Tap the video
+to continue" asks for the tap that restarts it. A new title or source is
+guarded again, and "Turn the guard back on" restores it by hand.
 Whether VidCore starts on its own is unknown: Cloudflare blocks it from the
 test network.
 
