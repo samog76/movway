@@ -299,6 +299,7 @@ browser that does not announce itself as automated:
 | VidCore | No third-party ad network, but its own page carries a pop-under routine built to beat blockers: an ad-blocker bait element, a fallback that opens the ad by submitting a hidden form to a new tab, and a fresh `window.open` borrowed from a throwaway iframe when the page's own has been replaced. | blocked by Cloudflare | not testable |
 | VidAPI | Ad scripts from throwaway domains (`.cfd`, `.rest`) and histats. | never (see §6b) | no: "Playback blocked" |
 | VixSrc | Only Cloudflare's bot check loaded. | blocked by Cloudflare | not testable |
+| VidMario (added 2026-12-19, by hand only) | Ad scripts from throwaway domains (`.cfd`, `.rest`) beside a Cloudflare check. Documents `PLAYER_EVENT` telemetry and `SET_TIME` commands, neither seen yet. | no: sat on "Fetching media" for a minute | no: "This site broke the player" |
 
 **On the web there is no fix from Movway's side.** A cross-origin iframe's
 clicks are its own; the browser's pop-up blocker lets a pop-up through when it

@@ -12,7 +12,7 @@ beforeEach(() => window.localStorage.clear());
 
 describe("providers registry", () => {
   it("leads with vidsrc.mov and keeps somewhere to fall back to", () => {
-    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vixsrc", "vidlink", "vidcore", "vidapi"]);
+    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vixsrc", "vidlink", "vidcore", "vidapi", "vidmario"]);
     expect(DEFAULT_PROVIDER_ID).toBe("vidsrc");
   });
 
@@ -207,5 +207,29 @@ describe("vidsrc.mov", () => {
     for (const p of VIDEO_PROVIDERS.filter((p) => p.id !== "vidsrc")) {
       expect(p.reportsPlayback, p.id).not.toBe(false);
     }
+  });
+});
+
+describe("VidMario", () => {
+  const vidmario = getProvider("vidmario");
+
+  it("builds the documented player urls with autoplay and the app accent", () => {
+    const movie = new URL(vidmario.buildMovieUrl(27205));
+    expect(movie.origin + movie.pathname).toBe("https://player.vidmario.net/embed/movie/27205");
+    expect(movie.searchParams.get("autoplay")).toBe("true");
+    expect(movie.searchParams.get("primarycolor")).toMatch(/^[0-9A-Fa-f]{6}$/);
+    expect(movie.searchParams.has("autonext")).toBe(false);
+  });
+
+  it("goes on to the next episode by itself for series", () => {
+    const tv = new URL(vidmario.buildTVUrl(1396, 2, 5));
+    expect(tv.pathname).toBe("/embed/tv/1396/2/5");
+    expect(tv.searchParams.get("autonext")).toBe("true");
+  });
+
+  it("is offered by hand only, and never reached by automatic switching", () => {
+    expect(vidmario.autoFallback).toBe(false);
+    expect(vidmario.origin).toBe("https://player.vidmario.net");
+    for (const p of VIDEO_PROVIDERS) expect(nextProviderId(p.id)).not.toBe("vidmario");
   });
 });

@@ -152,6 +152,29 @@ const vidapiUrl = (base: string, opts: ProviderBuildOptions): string => {
 const vidsrcMovUrl = (path: string): string => `https://vidsrc.mov/embed/${path}`;
 
 /**
+ * VidMario, from its page (https://vidmario.net, read 2026-12-19): TMDB ids
+ * bare; `autoplay`, `primarycolor`, `autonext` and others as query options;
+ * `PLAYER_EVENT` telemetry under `data` (play, pause, seeked, timeupdate,
+ * ended), which parseTelemetry already reads; and it documents accepting
+ * `{ type: "SET_TIME", time }` commands, which no other source does.
+ *
+ * Measured the same day from the development sandbox: the player loaded the
+ * title, then stayed on "Fetching media" for a minute without requesting a
+ * stream, beside a Cloudflare check, so this network may be refused. It loads
+ * scripts from throwaway `.cfd` and `.rest` domains, the ad pattern seen on
+ * vidsrc.mov and VidAPI, and refuses a sandboxed frame ("This site broke the
+ * player"). No telemetry arrived, since nothing played. Offered by hand only
+ * until it is seen playing.
+ */
+const vidmarioUrl = (path: string, opts: { autonext?: boolean } = {}): string => {
+  const url = new URL(`https://player.vidmario.net/embed/${path}`);
+  url.searchParams.set("autoplay", "true");
+  url.searchParams.set("primarycolor", ACCENT);
+  if (opts.autonext) url.searchParams.set("autonext", "true");
+  return url.toString();
+};
+
+/**
  * vidsrc.mov first, by the owner's choice, then VixSrc and the others behind
  * it.
  *
@@ -238,6 +261,17 @@ export const VIDEO_PROVIDERS: VideoProvider[] = [
     buildMovieUrl: (id, opts = {}) => vidapiUrl(`https://vaplayer.ru/embed/movie/${id}`, opts),
     buildTVUrl: (id, season, episode, opts = {}) =>
       vidapiUrl(`https://vaplayer.ru/embed/tv/${id}/${season}/${episode}`, opts),
+  },
+  {
+    id: "vidmario",
+    // Offered, not auto-selected: never seen playing yet (see vidmarioUrl).
+    autoFallback: false,
+    name: "VidMario",
+    supportsSubtitles: false,
+    supportsStartAt: false,
+    origin: "https://player.vidmario.net",
+    buildMovieUrl: (id) => vidmarioUrl(`movie/${id}`),
+    buildTVUrl: (id, season, episode) => vidmarioUrl(`tv/${id}/${season}/${episode}`, { autonext: true }),
   },
 ];
 
