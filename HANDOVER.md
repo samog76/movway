@@ -334,7 +334,10 @@ With no commands to send, the controls work through the URL as in August:
 pause unloads the frame, play reloads it at the stopped position (`startAt`),
 seek reloads it at the target, and scrubbing commits only once the handle
 settles. Enabled per source by `VITE_SCREEN_GUARD_SOURCES`; staging guards
-VidCore and VidLink and leads with VidCore (`VITE_DEFAULT_PROVIDER=vidcore`).
+VidCore, VidLink and VidAPI and leads with VidCore
+(`VITE_DEFAULT_PROVIDER=vidcore`). VidAPI is asked to draw no controls of its
+own (`controls=false`) and seeks with `resumeAt`, so behind the guard only
+Movway's controls show; it has still never been seen playing (see 6b).
 The owner confirmed VidCore plays behind the guard, with the visible reload
 on every pause and seek. That reload cannot be avoided: VidCore's player reads
 `{ command }` messages, but its `play`, `pause`, `seek`, `volume` and `mute`
