@@ -233,3 +233,17 @@ describe("VidMario", () => {
     for (const p of VIDEO_PROVIDERS) expect(nextProviderId(p.id)).not.toBe("vidmario");
   });
 });
+
+describe("VidLink urls", () => {
+  const vidlink = getProvider("vidlink");
+
+  it("starts at an offset with the documented startAt parameter", () => {
+    const url = new URL(vidlink.buildMovieUrl(27205, { startAt: 90.6 }));
+    expect(url.searchParams.get("startAt")).toBe("91");
+    expect(url.searchParams.has("startTime")).toBe(false);
+  });
+
+  it("omits the offset at the start of a title", () => {
+    expect(new URL(vidlink.buildTVUrl(1396, 1, 1, { startAt: 0 })).searchParams.has("startAt")).toBe(false);
+  });
+});

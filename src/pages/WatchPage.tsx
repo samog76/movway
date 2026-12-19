@@ -16,6 +16,7 @@ import {
   VIDEO_PROVIDERS,
   SUBTITLE_LANGUAGES,
   getProvider,
+  isScreenGuarded,
   nextProviderId,
   loadProviderId,
   saveProviderId,
@@ -27,6 +28,7 @@ import NativePlayer from "@/components/NativePlayer";
 import { backendOnly, describeBackendError, fetchEpisodeSources, fetchMovieSources, loadBackendUrl } from "@/lib/omss";
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
+import GuardedEmbedPlayer from "@/components/GuardedEmbedPlayer";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
 import { Loader2, Star } from "lucide-react";
 import { TitleArt } from "@/components/HeroSection";
@@ -149,10 +151,25 @@ export default function WatchPage() {
   }, [movie, season, episode, tmdbId, isTV]);
 
   const title = movie?.title || movie?.name || "Loading…";
-  const embedOptions = { sub: subtitle || undefined };
-  const embedUrl = isTV
-    ? provider.buildTVUrl(tmdbId, season, episode, embedOptions)
-    : provider.buildMovieUrl(tmdbId, embedOptions);
+  /**
+   * Behind the screen guard Movway's controls drive the embed through its URL,
+   * the only channel it answers to: pausing unloads the frame, resuming loads
+   * it again at the offset it stopped on, and seeking reloads it at the target.
+   */
+  const guarded = isScreenGuarded(provider.id);
+  const [paused, setPaused] = useState(false);
+  const [startAt, setStartAt] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const embedOptions = {
+    sub: subtitle || undefined,
+    startAt: guarded && startAt > 0 ? startAt : undefined,
+  };
+  const embedUrl =
+    guarded && paused
+      ? ""
+      : isTV
+        ? provider.buildTVUrl(tmdbId, season, episode, embedOptions)
+        : provider.buildMovieUrl(tmdbId, embedOptions);
 
   const handleProviderChange = (value: string) => {
     setProviderId(value);
@@ -230,16 +247,43 @@ export default function WatchPage() {
   // ── Playback control ────────────────────────────────────────────────────
 
   /** Anything here changes the loaded stream, so the position tracker resets. */
-  const resetKey = `${provider.id}|${subtitle}|${season}|${episode}`;
+  const resetKey = guarded
+    ? `${provider.id}|${subtitle}|${season}|${episode}|${startAt}|${reloadNonce}`
+    : `${provider.id}|${subtitle}|${season}|${episode}`;
 
   const playback = useEmbedPlayback({
     iframeRef,
     origin: provider.origin,
     resetKey,
     titleKey: `${type}|${tmdbId}|${season}|${episode}`,
-    baseline: 0,
-    paused: false,
+    baseline: guarded ? startAt : 0,
+    paused: guarded && paused,
   });
+
+  const togglePlay = useCallback(() => {
+    setPaused((wasPaused) => {
+      if (wasPaused) {
+        setReloadNonce((n) => n + 1);
+        return false;
+      }
+      setStartAt(Math.max(0, Math.round(playback.position)));
+      return true;
+    });
+  }, [playback.position]);
+
+  const seekTo = useCallback((seconds: number) => {
+    setStartAt(Math.max(0, Math.round(seconds)));
+    setPaused(false);
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  const seekBy = useCallback((delta: number) => seekTo(playback.position + delta), [seekTo, playback.position]);
+
+  // A different title, or a different source, starts from the beginning, playing.
+  useEffect(() => {
+    setStartAt(0);
+    setPaused(false);
+  }, [tmdbId, season, episode, provider.id]);
 
   // A new title deserves a fresh attempt at the good path.
   useEffect(() => {
@@ -327,6 +371,21 @@ export default function WatchPage() {
                 onPrevEpisode={isTV && episode > 1 ? () => selectEpisode(season, episode - 1) : undefined}
                 onNextEpisode={isTV ? () => selectEpisode(season, episode + 1) : undefined}
                 onUnplayable={setNativeUnplayable}
+              />
+            ) : guarded ? (
+              <GuardedEmbedPlayer
+                embedUrl={embedUrl}
+                frameKey={resetKey}
+                title={title}
+                iframeRef={iframeRef}
+                provider={provider}
+                playback={playback}
+                paused={paused}
+                fallbackDuration={runtime ? runtime * 60 : undefined}
+                onTogglePlay={togglePlay}
+                onSeekTo={seekTo}
+                onSeekBy={seekBy}
+                onNextEpisode={isTV ? () => selectEpisode(season, episode + 1) : undefined}
               />
             ) : (
               <EmbedPlayer

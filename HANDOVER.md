@@ -327,6 +327,21 @@ Players load in iframes, which neither path involves, so playback is
 unaffected; the guard was compiled and unit-tested but not yet run on a TV.
 Each refusal is logged: `adb logcat -s MovwayPopupGuard`.
 
+**Screen guard (web, staging only so far).** `GuardedEmbedPlayer` covers the
+embed with a transparent layer that takes every click, so none reach the
+source's page, where its click-ads listen, and draws Movway's controls on top.
+With no commands to send, the controls work through the URL as in August:
+pause unloads the frame, play reloads it at the stopped position (`startAt`),
+seek reloads it at the target, and scrubbing commits only once the handle
+settles. Enabled per source by `VITE_SCREEN_GUARD_SOURCES`; staging guards
+VidCore and leads with it (`VITE_DEFAULT_PROVIDER=vidcore`). In a browser test,
+three clicks on a guarded VidLink opened no pop-ups (unguarded, its first click
+always did). The catch: sources that only start after a click inside them
+(VidLink, measured; vidsrc.mov's play button) never start behind the guard, so
+it has a "Player not starting? Let me tap it" escape that lifts it for one load.
+Whether VidCore starts on its own is unknown: Cloudflare blocks it from the
+test network.
+
 ## 7. Traps that cost real time
 
 - **An http backend silently fails on the TV.** The packaged app serves itself from

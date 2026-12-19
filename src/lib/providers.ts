@@ -91,7 +91,8 @@ const vidlinkUrl = (base: string, opts: ProviderBuildOptions): string => {
   url.searchParams.set("primaryColor", ACCENT);
   url.searchParams.set("iconColor", ACCENT);
   if (opts.startAt && opts.startAt > 0) {
-    url.searchParams.set("startTime", String(Math.round(opts.startAt)));
+    // VidLink documents `startAt`; `startTime` was silently ignored.
+    url.searchParams.set("startAt", String(Math.round(opts.startAt)));
   }
   return url.toString();
 };
@@ -288,7 +289,28 @@ export function nextProviderId(currentId: string): string | null {
   return next ? next.id : null;
 }
 
-export const DEFAULT_PROVIDER_ID = VIDEO_PROVIDERS[0].id;
+/**
+ * VITE_DEFAULT_PROVIDER picks the source a device with no saved choice starts
+ * on, so a build (staging) can lead with a different one. Unknown ids are
+ * ignored. A source picked by hand is still remembered and still wins.
+ */
+const envDefault = String(import.meta.env.VITE_DEFAULT_PROVIDER ?? "").trim();
+export const DEFAULT_PROVIDER_ID = VIDEO_PROVIDERS.some((p) => p.id === envDefault)
+  ? envDefault
+  : VIDEO_PROVIDERS[0].id;
+
+/**
+ * VITE_SCREEN_GUARD_SOURCES: comma-separated source ids to play behind the
+ * screen guard with Movway's own controls (see GuardedEmbedPlayer). Empty by
+ * default, so builds without it are unchanged. Read at call time for tests.
+ */
+export function isScreenGuarded(providerId: string): boolean {
+  const list = String(import.meta.env.VITE_SCREEN_GUARD_SOURCES ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(providerId.toLowerCase());
+}
 
 export const getProvider = (id: string | null | undefined): VideoProvider =>
   VIDEO_PROVIDERS.find((p) => p.id === id) ?? VIDEO_PROVIDERS[0];
