@@ -4,6 +4,7 @@ import { createRef } from "react";
 import GuardedEmbedPlayer from "@/components/GuardedEmbedPlayer";
 import { getProvider, isScreenGuarded } from "@/lib/providers";
 import type { Playback } from "@/lib/embedBridge";
+import * as fullscreen from "@/lib/fullscreen";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -110,5 +111,35 @@ describe("GuardedEmbedPlayer", () => {
     const { container } = mount({ embedUrl: "", paused: true });
     expect(container.querySelector("iframe")).toBeNull();
     expect(screen.getByText(/Paused at 02:00/)).toBeTruthy();
+  });
+});
+
+describe("fullscreen in the guarded player", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fills the window when the browser refuses real fullscreen, and Escape restores it", async () => {
+    vi.spyOn(fullscreen, "requestElementFullscreen").mockResolvedValue(false);
+    const { container } = mount();
+    const box = container.querySelector("[data-player-box]") as HTMLElement;
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Fullscreen"));
+    });
+    expect(box.getAttribute("data-expanded")).toBe("true");
+    expect(box.className).toContain("fixed");
+    expect(screen.getByLabelText("Exit fullscreen")).toBeTruthy();
+    act(() => {
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+    expect(box.hasAttribute("data-expanded")).toBe(false);
+  });
+
+  it("uses real fullscreen where the browser allows it", async () => {
+    const request = vi.spyOn(fullscreen, "requestElementFullscreen").mockResolvedValue(true);
+    const { container } = mount();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Fullscreen"));
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("[data-player-box]")!.hasAttribute("data-expanded")).toBe(false);
   });
 });

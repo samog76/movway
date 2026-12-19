@@ -84,6 +84,13 @@ export default function GuardedEmbedPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  /**
+   * Fills the window when the browser refuses real fullscreen. iPhone Safari,
+   * and some phone browsers and TV WebViews, only let a bare <video> go
+   * fullscreen, and the video here belongs to the source's page; without this
+   * the button did nothing there.
+   */
+  const [expanded, setExpanded] = useState(false);
   const hideTimer = useRef<number>();
   const seekTimer = useRef<number>();
 
@@ -122,9 +129,29 @@ export default function GuardedEmbedPlayer({
   }, []);
 
   const toggleFullscreen = useCallback(async () => {
-    if (getFullscreenElement(document)) await exitDocumentFullscreen(document);
-    else await requestElementFullscreen(boxRef.current);
-  }, []);
+    if (expanded) return setExpanded(false);
+    if (getFullscreenElement(document)) {
+      await exitDocumentFullscreen(document);
+      return;
+    }
+    if (!(await requestElementFullscreen(boxRef.current))) setExpanded(true);
+  }, [expanded]);
+
+  // An expanded player leaves with Escape, like real fullscreen, and holds the
+  // page still behind it.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
 
   /**
    * A range input fires on every step of a drag and every key press. Each seek
@@ -167,7 +194,10 @@ export default function GuardedEmbedPlayer({
       tabIndex={-1}
       onMouseMove={showControls}
       onKeyDown={onKeyDown}
-      className="group/player relative aspect-video w-full overflow-hidden bg-black focus:outline-none"
+      data-expanded={expanded || undefined}
+      className={`group/player overflow-hidden bg-black focus:outline-none ${
+        expanded ? "fixed inset-0 z-[100] h-[100dvh] w-screen" : "relative aspect-video w-full"
+      }`}
     >
       {embedUrl ? (
         <iframe
@@ -246,10 +276,10 @@ export default function GuardedEmbedPlayer({
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
-            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            aria-label={isFullscreen || expanded ? "Exit fullscreen" : "Fullscreen"}
             className="btn-glass h-11 w-11 min-w-0 px-0"
           >
-            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            {isFullscreen || expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
           </button>
         </div>
       </div>
