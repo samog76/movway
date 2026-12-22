@@ -12,7 +12,7 @@ beforeEach(() => window.localStorage.clear());
 
 describe("providers registry", () => {
   it("leads with vidsrc.mov and keeps somewhere to fall back to", () => {
-    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vixsrc", "vidlink", "vidcore", "vidapi", "vidmario"]);
+    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vidzee", "anyembed", "vixsrc", "vidlink", "vidcore", "vidapi", "vidmario"]);
     expect(DEFAULT_PROVIDER_ID).toBe("vidsrc");
   });
 
@@ -73,7 +73,8 @@ describe("vixsrc urls", () => {
 
 describe("moving on from a source that will not play", () => {
   it("walks the list in order", () => {
-    expect(nextProviderId("vidsrc")).toBe("vixsrc");
+    expect(nextProviderId("vidsrc")).toBe("vidzee");
+    expect(nextProviderId("anyembed")).toBe("vixsrc");
     expect(nextProviderId("vixsrc")).toBe("vidlink");
     expect(nextProviderId("vidlink")).toBe("vidcore");
   });
@@ -207,6 +208,25 @@ describe("vidsrc.mov", () => {
     for (const p of VIDEO_PROVIDERS.filter((p) => p.id !== "vidsrc")) {
       expect(p.reportsPlayback, p.id).not.toBe(false);
     }
+  });
+});
+
+describe("sandboxed sources", () => {
+  it("builds VidZee and AnyEmbed player urls", () => {
+    expect(getProvider("vidzee").buildMovieUrl(27205)).toBe("https://player.vidzee.wtf/embed/movie/27205");
+    expect(getProvider("vidzee").buildTVUrl(1396, 2, 5)).toBe("https://player.vidzee.wtf/embed/tv/1396/2/5");
+    expect(getProvider("anyembed").buildMovieUrl(27205)).toBe("https://anyembed.xyz/embed/movie/27205");
+    expect(getProvider("anyembed").buildTVUrl(1396, 2, 5)).toBe("https://anyembed.xyz/embed/tv/1396/2/5");
+  });
+
+  it("never lets a sandboxed frame open windows or leave the page", () => {
+    const boxed = VIDEO_PROVIDERS.filter((p) => p.sandbox !== undefined);
+    expect(boxed.map((p) => p.id)).toEqual(["vidzee", "anyembed"]);
+    for (const p of boxed) expect(p.sandbox).not.toMatch(/allow-popups|allow-top-navigation/);
+  });
+
+  it("moves from one to the other when a source stays silent", () => {
+    expect(nextProviderId("vidzee")).toBe("anyembed");
   });
 });
 

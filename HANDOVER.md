@@ -355,6 +355,29 @@ guarded again, and "Turn the guard back on" restores it by hand.
 Whether VidCore starts on its own is unknown: Cloudflare blocks it from the
 test network.
 
+### Sandboxed sources (2026-12-22)
+
+`VideoProvider.sandbox` puts a `sandbox` attribute on a source's frame, so the
+browser itself refuses pop-ups and redirects. It is set on **VidZee** and
+**AnyEmbed**, which keep playing with it. They use their own controls, so
+pausing and seeking do not reload anything, and they are not in
+`VITE_SCREEN_GUARD_SOURCES`. It does not remove ads drawn inside the player.
+
+Every source was tried in a sandboxed frame from the development network:
+
+| Result | Sources |
+|---|---|
+| Plays | VidZee, AnyEmbed |
+| Swaps the film for its own homepage after a few clicks | NHD (nhdapi.com), left out |
+| Refuses, and says so | vidsrc.mov, VidLink, VidAPI, VidMario, VidRock, VidNest |
+| Never played there, sandboxed or not | VixSrc, VidCore, Icefy, Tulnex, Peachify, Videasy |
+
+AnyEmbed's code objects to being sandboxed and offers to whitelist a domain. It
+does not enforce that today; if it starts, use VidZee or ask them.
+
+Fullscreen works in the sandbox. Neither source honoured `startAt`. Staging
+leads with VidZee (`VITE_DEFAULT_PROVIDER=vidzee`).
+
 ## 7. Traps that cost real time
 
 - **An http backend silently fails on the TV.** The packaged app serves itself from

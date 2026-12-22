@@ -203,6 +203,8 @@ export default function GuardedEmbedPlayer({
         <iframe
           key={frameKey}
           ref={iframeRef}
+          // Before src: a sandbox only binds pages loaded after it is set.
+          sandbox={provider.sandbox}
           src={embedUrl}
           title={title}
           allow="autoplay; fullscreen; encrypted-media; picture-in-picture"

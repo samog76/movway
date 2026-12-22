@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { createRef } from "react";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import { getProvider } from "@/lib/providers";
@@ -37,5 +37,18 @@ describe("stall watchdog", () => {
     const onNotResponding = mount("vidsrc");
     act(() => vi.advanceTimersByTime(10 * 60 * 1000));
     expect(onNotResponding).not.toHaveBeenCalled();
+  });
+});
+
+describe("sandbox", () => {
+  it("is set on sources that play in one, and absent on those that refuse it", () => {
+    mount("vidzee");
+    const boxed = document.querySelector("iframe")!;
+    expect(boxed.getAttribute("sandbox")).toContain("allow-scripts");
+    expect(boxed.getAttribute("sandbox")).not.toContain("allow-popups");
+    cleanup();
+
+    mount("vidlink");
+    expect(document.querySelector("iframe")!.hasAttribute("sandbox")).toBe(false);
   });
 });

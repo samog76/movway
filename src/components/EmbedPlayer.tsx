@@ -120,6 +120,8 @@ export default function EmbedPlayer({
       <iframe
         ref={iframeRef}
         key={frameKey}
+        // Before src: a sandbox only binds pages loaded after it is set.
+        sandbox={provider.sandbox}
         src={embedUrl}
         // Focusable on purpose: it is how the remote reaches the player's own
         // controls now that Movway draws none. lib/tv.ts treats anything with a

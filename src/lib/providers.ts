@@ -58,6 +58,13 @@ export interface VideoProvider {
    * would spend the viewer's next twenty seconds on a frame that stays black.
    */
   autoFallback: boolean;
+  /**
+   * `sandbox` tokens for the frame. Set only on a source seen to keep playing
+   * with them: most refuse a sandboxed frame outright. Without `allow-popups`
+   * or `allow-top-navigation` the browser itself refuses every pop-up and every
+   * attempt to take over the tab, whatever the player's ad scripts try.
+   */
+  sandbox?: string;
   /** Origin its telemetry arrives from, for filtering `message` events. */
   origin: string;
   buildMovieUrl: (tmdbId: number, opts?: ProviderBuildOptions) => string;
@@ -72,6 +79,14 @@ export interface VideoProvider {
 /** Movway's marquee lime, so the embed's own chrome matches the app. */
 const ACCENT = "CCFF00";
 const ACCENT_SECONDARY = "1B1B20";
+
+/**
+ * What a sandboxed source may do: run, keep its own storage, submit forms and
+ * cast. Pop-ups and leaving the page are missing on purpose. Fullscreen comes
+ * from the frame's `allowfullscreen`, and was seen to work under these.
+ */
+export const NO_POPUPS_SANDBOX =
+  "allow-scripts allow-same-origin allow-forms allow-presentation";
 
 const vixsrcUrl = (base: string, opts: ProviderBuildOptions): string => {
   const url = new URL(base);
@@ -153,6 +168,22 @@ const vidapiUrl = (base: string, opts: ProviderBuildOptions): string => {
 const vidsrcMovUrl = (path: string): string => `https://vidsrc.mov/embed/${path}`;
 
 /**
+ * VidZee (documented at https://vidzee.wtf) and AnyEmbed, measured 2026-12-22 in
+ * a sandboxed frame: both played three films and an episode, both took repeated
+ * clicks without a pop-up, both went fullscreen, and both post `PLAYER_EVENT`
+ * telemetry under `data`. Neither honoured `startAt`.
+ *
+ * VidZee has no sandbox check in its code. AnyEmbed does object to sandboxing
+ * in its own messages (it offers to whitelist a domain) and could start
+ * enforcing that; it played throughout when tested.
+ *
+ * NHD (nhdapi.com) was tried alongside them and left out: after a few clicks in
+ * a sandboxed frame it replaced the film with its own homepage, every time.
+ */
+const vidzeeUrl = (path: string): string => `https://player.vidzee.wtf/embed/${path}`;
+const anyembedUrl = (path: string): string => `https://anyembed.xyz/embed/${path}`;
+
+/**
  * VidMario, from its page (https://vidmario.net, read 2026-12-19): TMDB ids
  * bare; `autoplay`, `primarycolor`, `autonext` and others as query options;
  * `PLAYER_EVENT` telemetry under `data` (play, pause, seeked, timeupdate,
@@ -197,6 +228,28 @@ export const VIDEO_PROVIDERS: VideoProvider[] = [
     origin: "https://vidsrc.mov",
     buildMovieUrl: (id) => vidsrcMovUrl(`movie/${id}`),
     buildTVUrl: (id, season, episode) => vidsrcMovUrl(`tv/${id}/${season}/${episode}`),
+  },
+  {
+    id: "vidzee",
+    autoFallback: true,
+    name: "VidZee",
+    supportsSubtitles: false,
+    supportsStartAt: false,
+    sandbox: NO_POPUPS_SANDBOX,
+    origin: "https://player.vidzee.wtf",
+    buildMovieUrl: (id) => vidzeeUrl(`movie/${id}`),
+    buildTVUrl: (id, season, episode) => vidzeeUrl(`tv/${id}/${season}/${episode}`),
+  },
+  {
+    id: "anyembed",
+    autoFallback: true,
+    name: "AnyEmbed",
+    supportsSubtitles: false,
+    supportsStartAt: false,
+    sandbox: NO_POPUPS_SANDBOX,
+    origin: "https://anyembed.xyz",
+    buildMovieUrl: (id) => anyembedUrl(`movie/${id}`),
+    buildTVUrl: (id, season, episode) => anyembedUrl(`tv/${id}/${season}/${episode}`),
   },
   {
     id: "vixsrc",
