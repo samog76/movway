@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   getMovieDetails,
@@ -29,8 +29,21 @@ import { backendOnly, describeBackendError, fetchEpisodeSources, fetchMovieSourc
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import GuardedEmbedPlayer from "@/components/GuardedEmbedPlayer";
+import WatchPartyPanel, { PartyNameForm } from "@/components/WatchParty";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
-import { Loader2, Star } from "lucide-react";
+import { useWatchParty } from "@/hooks/useWatchParty";
+import {
+  PARTY_PROVIDER_ID,
+  hostPositionNow,
+  isHostOf,
+  isPartyCode,
+  loadHosted,
+  newPartyCode,
+  partyAvailable,
+  saveHosted,
+  type PartyState,
+} from "@/lib/watchParty";
+import { Loader2, Star, Users } from "lucide-react";
 import { TitleArt } from "@/components/HeroSection";
 import MyListButton from "@/components/MyListButton";
 import { useState, useEffect, useMemo, useRef, useCallback, ReactNode } from "react";
@@ -80,6 +93,13 @@ function languageName(code?: string): string | undefined {
 const endsAt = (min: number) =>
   new Date(Date.now() + min * 60_000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
+/** Roughly how long a source takes to start, so someone joining mid-film lands near the host. */
+const LOAD_SECONDS = 4;
+/** How often the host says where they are. */
+const HOST_BEAT_MS = 10_000;
+/** Behind or ahead by more than this is worth offering to fix. */
+const DRIFT_SECONDS = 6;
+
 export default function WatchPage() {
   const { type, id } = useParams<{ type: string; id: string }>();
   const tmdbId = Number(id);
@@ -106,7 +126,14 @@ export default function WatchPage() {
   const [providerId, setProviderId] = useState(() => loadProviderId());
   const [subtitle, setSubtitle] = useState(() => loadSubtitle());
 
-  const provider = getProvider(providerId);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const partyParam = searchParams.get("party");
+  const partyCode = partyAvailable() && isPartyCode(partyParam) ? partyParam : null;
+  /** The name form, before a party exists. */
+  const [startingParty, setStartingParty] = useState(false);
+
+  // A party plays on one source, whatever this device normally uses.
+  const provider = getProvider(partyCode ? PARTY_PROVIDER_ID : providerId);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -279,11 +306,119 @@ export default function WatchPage() {
 
   const seekBy = useCallback((delta: number) => seekTo(playback.position + delta), [seekTo, playback.position]);
 
+  /** Where the next title or source should pick up, when that isn't the beginning. */
+  const pickUp = useRef<{ position: number; paused: boolean } | null>(null);
+
   // A different title, or a different source, starts from the beginning, playing.
   useEffect(() => {
-    setStartAt(0);
-    setPaused(false);
+    setStartAt(Math.round(pickUp.current?.position ?? 0));
+    setPaused(pickUp.current?.paused ?? false);
+    pickUp.current = null;
   }, [tmdbId, season, episode, provider.id]);
+
+  // ── Watch party ─────────────────────────────────────────────────────────
+
+  /** Put this player exactly where a party's host is. */
+  const follow = (to: Pick<PartyState, "season" | "episode" | "position" | "paused">) => {
+    if (to.season !== season || to.episode !== episode) {
+      pickUp.current = { position: to.position, paused: to.paused };
+      setSeason(to.season);
+      setEpisode(to.episode);
+    } else {
+      setStartAt(Math.round(to.position));
+      setPaused(to.paused);
+    }
+    setReloadNonce((n) => n + 1);
+  };
+
+  const [host, setHost] = useState<{ state: PartyState; heardAt: number } | null>(null);
+  const caughtUp = (state: PartyState, heardAt: number) => ({
+    ...state,
+    position: hostPositionNow(state, heardAt) + (state.paused ? 0 : LOAD_SECONDS),
+  });
+
+  /** One value per play, pause, seek or episode change made here. */
+  const action = `${season}|${episode}|${startAt}|${paused}|${reloadNonce}`;
+  const lastPublished = useRef<string | null>(null);
+  const publishNow = () => {
+    // Right after an action every player reloads at `startAt`; the rest of the
+    // time the player's own position is the truth.
+    const acted = lastPublished.current !== null && lastPublished.current !== action;
+    lastPublished.current = action;
+    const state = { action, season, episode, paused, position: Math.max(0, acted || paused ? startAt : playback.position) };
+    party.publish(state);
+    if (partyCode) saveHosted(partyCode, state);
+  };
+
+  const party = useWatchParty({
+    code: partyCode,
+    onState: (state) => {
+      const heardAt = Date.now();
+      setHost({ state, heardAt });
+      if (host?.state.action === state.action) return;
+      // The first word from the host is joining mid-film; after that both
+      // players reload together, so the same start position lines them up.
+      follow(host ? state : caughtUp(state, heardAt));
+    },
+    onAsked: () => publishNow(),
+  });
+  const hosting = party.isHost;
+  const following = !!partyCode && !hosting;
+
+  const latestPublish = useRef(publishNow);
+  latestPublish.current = publishNow;
+  // An episode change settles over two renders; wait for it, then say it once.
+  useEffect(() => {
+    if (!hosting) return;
+    const t = window.setTimeout(() => latestPublish.current(), 200);
+    return () => window.clearTimeout(t);
+  }, [hosting, action]);
+  useEffect(() => {
+    if (!hosting) return;
+    const t = window.setInterval(() => latestPublish.current(), HOST_BEAT_MS);
+    return () => window.clearInterval(t);
+  }, [hosting]);
+
+  const startParty = (name: string) => {
+    const code = newPartyCode();
+    // Changing source reloads the player; keep the viewer's place through it.
+    if (provider.id !== PARTY_PROVIDER_ID) pickUp.current = { position: playback.position, paused: false };
+    saveHosted(code, null);
+    lastPublished.current = null;
+    setStartingParty(false);
+    setSearchParams({ party: code }, { replace: true });
+    party.join(code, name);
+  };
+
+  const joinParty = (name: string) => {
+    if (!partyCode) return;
+    setHost(null);
+    lastPublished.current = null;
+    // A host coming back after a reload resumes the film where they left it.
+    const left = isHostOf(partyCode) ? loadHosted(partyCode) : null;
+    if (left) follow(left);
+    party.join(partyCode, name);
+  };
+
+  const leaveParty = () => {
+    if (provider.id !== providerId) pickUp.current = { position: playback.position, paused };
+    party.leave();
+    setHost(null);
+    setSearchParams({}, { replace: true });
+  };
+
+  const drift = following && host && !host.state.paused && !paused
+    ? Math.round(hostPositionNow(host.state, host.heardAt) - playback.position)
+    : 0;
+  /** Fullscreen hides the panel, so new messages show over the video. */
+  const lastMessage = party.messages[party.messages.length - 1];
+  const [toast, setToast] = useState(false);
+  useEffect(() => {
+    if (!lastMessage) return;
+    setToast(true);
+    const t = window.setTimeout(() => setToast(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [lastMessage]);
 
   // A new title deserves a fresh attempt at the good path.
   useEffect(() => {
@@ -345,62 +480,113 @@ export default function WatchPage() {
 
       <div className="tv-safe relative space-y-10 px-4 pb-6 pt-[var(--nav-h)] md:px-12 lg:px-16">
         {/* ── Player ── */}
-        <div className="mx-auto max-w-[1400px] space-y-3">
-          <div className="overflow-hidden rounded-2xl bg-black shadow-2xl shadow-black/60 ring-1 ring-white/10">
-            {awaitingBackend ? (
-              <div className="flex aspect-video w-full flex-col items-center justify-center gap-3">
-                <Loader2 className="h-9 w-9 animate-spin text-white" />
-                <span className="text-sm font-medium text-white/70">Finding a stream</span>
-              </div>
-            ) : noBackendStream ? (
-              <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 px-6 text-center">
-                <span className="text-lg font-semibold text-white">No stream found</span>
-                <span className="max-w-md text-sm text-white/60">
-                  {nativeUnplayable
-                    ? `The streaming backend offered sources, but none would play: ${nativeUnplayable}`
-                    : streamsError
-                      ? describeBackendError(streamsErr)
-                      : "The streaming backend returned no sources for this title."}
-                </span>
-              </div>
-            ) : useNativePlayer ? (
-              <NativePlayer
-                sources={playableStreams}
-                subtitles={streams?.subtitles ?? []}
-                title={title}
-                onPrevEpisode={isTV && episode > 1 ? () => selectEpisode(season, episode - 1) : undefined}
-                onNextEpisode={isTV ? () => selectEpisode(season, episode + 1) : undefined}
-                onUnplayable={setNativeUnplayable}
-              />
-            ) : guarded ? (
-              <GuardedEmbedPlayer
-                embedUrl={embedUrl}
-                frameKey={resetKey}
-                liftKey={`${provider.id}|${type}|${tmdbId}|${season}|${episode}`}
-                title={title}
-                iframeRef={iframeRef}
-                provider={provider}
-                playback={playback}
-                paused={paused}
-                fallbackDuration={runtime ? runtime * 60 : undefined}
-                onTogglePlay={togglePlay}
-                onSeekTo={seekTo}
-                onSeekBy={seekBy}
-                onNextEpisode={isTV ? () => selectEpisode(season, episode + 1) : undefined}
-              />
-            ) : (
-              <EmbedPlayer
-                embedUrl={embedUrl}
-                frameKey={resetKey}
-                title={title}
-                iframeRef={iframeRef}
-                provider={provider}
-                playback={playback}
-                onNotResponding={onNotResponding}
-                lastResort={sourcePickedByHand || nextProviderId(provider.id) === null}
-              />
-            )}
+        <div className={`mx-auto space-y-3 ${party.joined ? "max-w-[1700px]" : "max-w-[1400px]"}`}>
+          <div className={party.joined ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_21rem]" : undefined}>
+            <div className="overflow-hidden rounded-2xl bg-black shadow-2xl shadow-black/60 ring-1 ring-white/10">
+              {partyCode && !party.joined ? (
+                <div className="flex aspect-video min-h-[15rem] w-full flex-col items-center justify-center gap-4 px-6 text-center">
+                  <div className="space-y-1">
+                    <p className="text-xl font-semibold text-white">
+                      {isHostOf(partyCode) ? "Back to your watch party" : `You're invited to watch ${movie ? title : "together"}`}
+                    </p>
+                    <p className="text-sm text-white/60">
+                      {isHostOf(partyCode) ? "Everyone picks up where you left off." : "The host plays, pauses and skips for everyone."}
+                    </p>
+                  </div>
+                  <PartyNameForm action={isHostOf(partyCode) ? "Rejoin" : "Join party"} onSubmit={joinParty} />
+                </div>
+              ) : following && !host ? (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-9 w-9 animate-spin text-white" />
+                  <span className="text-sm font-medium text-white/70">Waiting for the host</span>
+                </div>
+              ) : awaitingBackend ? (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-9 w-9 animate-spin text-white" />
+                  <span className="text-sm font-medium text-white/70">Finding a stream</span>
+                </div>
+              ) : noBackendStream ? (
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 px-6 text-center">
+                  <span className="text-lg font-semibold text-white">No stream found</span>
+                  <span className="max-w-md text-sm text-white/60">
+                    {nativeUnplayable
+                      ? `The streaming backend offered sources, but none would play: ${nativeUnplayable}`
+                      : streamsError
+                        ? describeBackendError(streamsErr)
+                        : "The streaming backend returned no sources for this title."}
+                  </span>
+                </div>
+              ) : useNativePlayer && !partyCode ? (
+                <NativePlayer
+                  sources={playableStreams}
+                  subtitles={streams?.subtitles ?? []}
+                  title={title}
+                  onPrevEpisode={isTV && episode > 1 ? () => selectEpisode(season, episode - 1) : undefined}
+                  onNextEpisode={isTV ? () => selectEpisode(season, episode + 1) : undefined}
+                  onUnplayable={setNativeUnplayable}
+                />
+              ) : guarded ? (
+                <GuardedEmbedPlayer
+                  embedUrl={embedUrl}
+                  frameKey={resetKey}
+                  liftKey={`${provider.id}|${type}|${tmdbId}|${season}|${episode}`}
+                  title={title}
+                  iframeRef={iframeRef}
+                  provider={provider}
+                  playback={playback}
+                  paused={paused}
+                  fallbackDuration={runtime ? runtime * 60 : undefined}
+                  onTogglePlay={togglePlay}
+                  onSeekTo={seekTo}
+                  onSeekBy={seekBy}
+                  onNextEpisode={isTV && !following ? () => selectEpisode(season, episode + 1) : undefined}
+                  locked={following}
+                  overlay={
+                    toast && lastMessage ? (
+                      <p className="glass pointer-events-none absolute right-4 top-4 z-20 max-w-xs break-words rounded-xl px-4 py-2.5 text-sm text-white">
+                        <span className="font-semibold">{lastMessage.from}</span> {lastMessage.text}
+                      </p>
+                    ) : null
+                  }
+                />
+              ) : (
+                <EmbedPlayer
+                  embedUrl={embedUrl}
+                  frameKey={resetKey}
+                  title={title}
+                  iframeRef={iframeRef}
+                  provider={provider}
+                  playback={playback}
+                  onNotResponding={onNotResponding}
+                  lastResort={sourcePickedByHand || nextProviderId(provider.id) === null}
+                />
+              )}
+            </div>
+            {party.joined && <WatchPartyPanel party={party} inviteUrl={window.location.href} onLeave={leaveParty} />}
           </div>
+
+          {/* ── Watch party: catching up, and starting one ── */}
+          {following && host && party.joined && (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-white/60">
+              <button type="button" onClick={() => follow(caughtUp(host.state, host.heardAt))} className="btn-glass h-10 px-4 text-sm font-medium">
+                Sync with host
+              </button>
+              {Math.abs(drift) > DRIFT_SECONDS && (
+                <span>You're about {Math.abs(drift)} seconds {drift > 0 ? "behind" : "ahead"}.</span>
+              )}
+            </div>
+          )}
+          {startingParty && !partyCode && (
+            <div className="glass flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl p-4">
+              <div className="min-w-[14rem] flex-1">
+                <p className="font-semibold text-white">Start a watch party</p>
+                <p className="text-sm text-white/60">
+                  You'll get a link to share. It plays on {getProvider(PARTY_PROVIDER_ID).name}, and you control it for everyone.
+                </p>
+              </div>
+              <PartyNameForm action="Start party" onSubmit={startParty} />
+            </div>
+          )}
 
           {/* ── Source and subtitles ── */}
           {/* Embed controls mean nothing in a backend-only build: no embed is ever shown. */}
@@ -410,6 +596,7 @@ export default function WatchPage() {
                 <select
                   value={provider.id}
                   onChange={(e) => handleProviderChange(e.target.value)}
+                  disabled={!!partyCode}
                   className={selectClass}
                 >
                   {VIDEO_PROVIDERS.map((p) => (
@@ -437,6 +624,17 @@ export default function WatchPage() {
                   ))}
                 </select>
               </Control>
+
+              {partyAvailable() && !partyCode && (
+                <button
+                  type="button"
+                  aria-expanded={startingParty}
+                  onClick={() => setStartingParty((open) => !open)}
+                  className="btn-glass h-[42px] px-4 text-sm font-medium"
+                >
+                  <Users size={16} /> Watch party
+                </button>
+              )}
 
               <span className="ml-auto text-sm text-white/45">
                 {useNativePlayer ? streams?.sources[0]?.provider?.name ?? "Direct" : provider.name}
@@ -533,7 +731,7 @@ export default function WatchPage() {
         )}
 
         {/* ── Episodes ── */}
-        {isTV && seasons.length > 0 && (
+        {isTV && !following && seasons.length > 0 && (
           <EpisodePicker
             tmdbId={tmdbId}
             seasons={seasons}

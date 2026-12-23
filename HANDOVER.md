@@ -378,6 +378,34 @@ does not enforce that today; if it starts, use VidZee or ask them.
 Fullscreen works in the sandbox. Neither source honoured `startAt`. Staging
 leads with VidZee (`VITE_DEFAULT_PROVIDER=vidzee`).
 
+## 6e. Watch party (2026-12-23, staging only)
+
+A room reached by `?party=CODE` on a watch page. The host's play, pause, seek
+and episode changes are followed by everyone; there is a chat beside the video.
+
+- **Server:** Supabase project `movway-party` (`lofvvzykdorkqrxnfsci`, free plan,
+  London), Realtime broadcast and presence on a public channel. No tables, no
+  accounts, nothing stored. The random code is the only key, and guests are
+  trusted: someone with the link could forge host messages.
+- **Switch:** needs `VITE_PARTY_URL`, `VITE_PARTY_KEY` (the publishable key) and
+  `vidcore` in `VITE_SCREEN_GUARD_SOURCES`. Without all three it is hidden.
+- **Why VidCore only:** Movway can pause and seek only behind the screen guard,
+  by reloading the frame, and VidCore restarts by itself. VidLink wants a tap
+  after each reload. VidZee and AnyEmbed take no commands or start time.
+- **Sync:** `PartyState.action` changes once per host action, and a guest reloads
+  only when it does. A 10 second beat carries the host's position, used for
+  late joiners and the "seconds behind" note, never to force a reload.
+- **Host reload** resumes from `sessionStorage`. Joining always takes a click,
+  because browsers block sound without one.
+- **Known gap:** VidCore's own auto-next moves to the next episode without
+  telling Movway. Use Movway's Next button in a party.
+- Free plan limits: 200 people connected, 100 messages a second, across all rooms.
+- Tested with two browsers over the live room, but with a stand-in for VidCore,
+  which refuses the development network.
+
+Code: `src/lib/watchParty.ts`, `src/hooks/useWatchParty.ts`,
+`src/components/WatchParty.tsx`, and the party section of `WatchPage.tsx`.
+
 ## 7. Traps that cost real time
 
 - **An http backend silently fails on the TV.** The packaged app serves itself from

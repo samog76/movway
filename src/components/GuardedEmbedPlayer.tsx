@@ -41,6 +41,10 @@ interface Props {
   onSeekTo: (seconds: number) => void;
   onSeekBy: (delta: number) => void;
   onNextEpisode?: () => void;
+  /** Someone else is driving (a watch party's host): keep fullscreen, drop the rest. */
+  locked?: boolean;
+  /** Drawn over the video while it fills the screen, where the page can't be seen. */
+  overlay?: React.ReactNode;
 }
 
 /** How long the scrub bar must sit still before a drag becomes a seek. */
@@ -77,6 +81,8 @@ export default function GuardedEmbedPlayer({
   onSeekTo,
   onSeekBy,
   onNextEpisode,
+  locked = false,
+  overlay,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [lifted, setLifted] = useState(false);
@@ -170,7 +176,9 @@ export default function GuardedEmbedPlayer({
   useEffect(() => () => window.clearTimeout(seekTimer.current), []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === " " || e.key === "k") {
+    if (locked) {
+      if (e.key === "f") void toggleFullscreen();
+    } else if (e.key === " " || e.key === "k") {
       e.preventDefault();
       onTogglePlay();
     } else if (e.key === "ArrowRight" && e.target === boxRef.current) {
@@ -224,7 +232,7 @@ export default function GuardedEmbedPlayer({
         <div
           aria-hidden
           data-screen-guard
-          onClick={onTogglePlay}
+          onClick={locked ? showControls : onTogglePlay}
           onDoubleClick={() => void toggleFullscreen()}
           className="absolute inset-0 z-10 cursor-pointer"
         />
@@ -249,19 +257,24 @@ export default function GuardedEmbedPlayer({
           step={1}
           value={Math.min(position, Math.max(duration, position, 1))}
           onChange={(e) => onScrub(Number(e.target.value))}
+          disabled={locked}
           aria-label="Seek"
-          className="h-1.5 w-full cursor-pointer accent-white"
+          className="h-1.5 w-full cursor-pointer accent-white disabled:cursor-default"
         />
         <div className="mt-2 flex items-center gap-1.5">
-          <button type="button" onClick={onTogglePlay} aria-label={paused ? "Play" : "Pause"} data-tv-autofocus className="btn-glass h-11 w-11 min-w-0 px-0">
-            {paused ? <Play size={20} fill="currentColor" /> : <Pause size={20} fill="currentColor" />}
-          </button>
-          <button type="button" onClick={() => onSeekBy(-10)} aria-label="Back 10 seconds" className="btn-glass h-11 w-11 min-w-0 px-0">
-            <RotateCcw size={18} />
-          </button>
-          <button type="button" onClick={() => onSeekBy(10)} aria-label="Forward 10 seconds" className="btn-glass h-11 w-11 min-w-0 px-0">
-            <RotateCw size={18} />
-          </button>
+          {!locked && (
+            <>
+              <button type="button" onClick={onTogglePlay} aria-label={paused ? "Play" : "Pause"} data-tv-autofocus className="btn-glass h-11 w-11 min-w-0 px-0">
+                {paused ? <Play size={20} fill="currentColor" /> : <Pause size={20} fill="currentColor" />}
+              </button>
+              <button type="button" onClick={() => onSeekBy(-10)} aria-label="Back 10 seconds" className="btn-glass h-11 w-11 min-w-0 px-0">
+                <RotateCcw size={18} />
+              </button>
+              <button type="button" onClick={() => onSeekBy(10)} aria-label="Forward 10 seconds" className="btn-glass h-11 w-11 min-w-0 px-0">
+                <RotateCw size={18} />
+              </button>
+            </>
+          )}
           {onNextEpisode && (
             <button type="button" onClick={onNextEpisode} aria-label="Next episode" className="btn-glass h-11 w-11 min-w-0 px-0">
               <SkipForward size={18} />
@@ -272,6 +285,7 @@ export default function GuardedEmbedPlayer({
             {formatTime(position)}
             {duration > 0 && <span className="text-white/45"> / {formatTime(duration)}</span>}
           </span>
+          {locked && <span className="ml-3 text-xs text-white/60">The host controls playback</span>}
           <span className="ml-auto text-xs text-white/40">
             {provider.name} · {lifted ? "guard off" : "guarded"}
           </span>
@@ -285,6 +299,8 @@ export default function GuardedEmbedPlayer({
           </button>
         </div>
       </div>
+
+      {(isFullscreen || expanded) && overlay}
 
       {lifted && tapHint && embedUrl && (
         <div className="glass pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-medium text-white">

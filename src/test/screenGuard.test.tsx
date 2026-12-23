@@ -52,6 +52,16 @@ describe("GuardedEmbedPlayer", () => {
     expect(onTogglePlay).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a watch party guest only fullscreen, the host having the rest", () => {
+    const { container, onTogglePlay } = mount({ locked: true });
+    fireEvent.click(container.querySelector("[data-screen-guard]")!);
+    fireEvent.keyDown(container.querySelector("[data-player-box]")!, { key: " " });
+    expect(onTogglePlay).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Pause")).toBeNull();
+    expect(screen.getByLabelText("Seek")).toBeDisabled();
+    expect(screen.getByLabelText("Fullscreen")).toBeInTheDocument();
+  });
+
   it("drives the source through Movway's own buttons", () => {
     const { onSeekBy, onTogglePlay } = mount();
     fireEvent.click(screen.getByLabelText("Forward 10 seconds"));
