@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePartyCall } from "@/hooks/usePartyCall";
+import type { CallSignal } from "@/lib/partyCall";
 import {
   connectParty,
   forgetHosted,
   isHostOf,
   newMemberId,
   savePartyName,
+  type CallPresence,
   type PartyChat,
   type PartyConnection,
+  type PartyIdentity,
   type PartyMember,
   type PartyState,
   type PartyStatus,
@@ -25,16 +29,23 @@ interface Options {
 
 export function useWatchParty({ code, onState, onAsked }: Options) {
   /** Set by joining, which takes a click: without one, browsers block sound. */
-  const [me, setMe] = useState<(PartyMember & { code: string }) | null>(null);
+  const [me, setMe] = useState<(PartyIdentity & { code: string }) | null>(null);
   const [status, setStatus] = useState<PartyStatus>("connecting");
   const [members, setMembers] = useState<PartyMember[]>([]);
   const [messages, setMessages] = useState<PartyChat[]>([]);
   const connection = useRef<PartyConnection | null>(null);
 
-  const handlers = useRef({ onState, onAsked });
-  handlers.current = { onState, onAsked };
-
   const joined = !!code && me?.code === code;
+
+  const call = usePartyCall({
+    myId: joined ? me.id : null,
+    members,
+    send: useCallback((signal: CallSignal) => connection.current?.sendSignal(signal), []),
+    announce: useCallback((presence: CallPresence) => connection.current?.announce(presence), []),
+  });
+
+  const handlers = useRef({ onState, onAsked, onSignal: call.receive });
+  handlers.current = { onState, onAsked, onSignal: call.receive };
 
   const addMessage = useCallback(
     (chat: PartyChat) => setMessages((all) => [...all, chat].slice(-KEEP_MESSAGES)),
@@ -52,6 +63,7 @@ export function useWatchParty({ code, onState, onAsked }: Options) {
       onState: (state) => !me.host && handlers.current.onState(state),
       onChat: addMessage,
       onMembers: setMembers,
+      onSignal: (signal) => handlers.current.onSignal(signal),
       onHello: () => me.host && handlers.current.onAsked(),
     }).then(
       (c) => {
@@ -74,6 +86,8 @@ export function useWatchParty({ code, onState, onAsked }: Options) {
 
   const leave = useCallback(() => {
     if (code) forgetHosted(code);
+    // Otherwise the others wait a while, in case this is only a lost connection.
+    connection.current?.announce({ call: false, mic: false, cam: false });
     setMe(null);
   }, [code]);
 
@@ -101,6 +115,7 @@ export function useWatchParty({ code, onState, onAsked }: Options) {
     leave,
     publish,
     say,
+    call,
   };
 }
 

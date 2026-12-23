@@ -10,6 +10,7 @@ import {
   loadHosted,
   newPartyCode,
   parseChat,
+  parseCallPresence,
   parseMembers,
   parseState,
   partyAvailable,
@@ -22,6 +23,23 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 afterEach(() => vi.unstubAllEnvs());
+
+const quiet = { call: false, mic: false, cam: false };
+const idle = (over: Partial<WatchParty["call"]> = {}): WatchParty["call"] => ({
+  supported: true,
+  inCall: false,
+  full: false,
+  mic: false,
+  camera: null,
+  peers: [],
+  error: null,
+  join: vi.fn(),
+  leave: vi.fn(),
+  setMic: vi.fn(),
+  setCam: vi.fn(),
+  receive: vi.fn(),
+  ...over,
+});
 
 const state: PartyState = { action: "a", season: 1, episode: 2, position: 600, paused: false };
 
@@ -72,8 +90,8 @@ describe("what arrives from the room", () => {
   it("lists the host first, using each person's latest details", () => {
     const members = parseMembers({ b: [{ name: "Bo" }], a: [{ name: "Old" }, { name: "Zed", host: true }], c: [7] });
     expect(members).toEqual([
-      { id: "a", name: "Zed", host: true },
-      { id: "b", name: "Bo", host: false },
+      { id: "a", name: "Zed", host: true, ...quiet },
+      { id: "b", name: "Bo", host: false, ...quiet },
     ]);
   });
 });
@@ -103,8 +121,8 @@ describe("panel", () => {
     myId: "g",
     status: "connected",
     members: [
-      { id: "h", name: "Ada", host: true },
-      { id: "g", name: "Bo", host: false },
+      { id: "h", name: "Ada", host: true, ...quiet },
+      { id: "g", name: "Bo", host: false, ...quiet },
     ],
     messages: [],
     hostHere: true,
@@ -112,6 +130,7 @@ describe("panel", () => {
     leave: vi.fn(),
     publish: vi.fn(),
     say: vi.fn(),
+    call: idle(),
     ...over,
   });
 
@@ -131,6 +150,38 @@ describe("panel", () => {
     rerender(<WatchPartyPanel party={party({ status: "reconnecting" })} inviteUrl="" onLeave={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Lost the connection");
     expect(screen.getByLabelText("Message")).toBeDisabled();
+  });
+
+  it("takes who is in the call from their messages, not from presence", () => {
+    const calls = new Map([["a", { call: true, mic: false, cam: true }]]);
+    const [zed, bo] = parseMembers({ a: [{ name: "Zed", host: true }], b: [{ name: "Bo", call: true }] }, calls);
+    expect(zed).toMatchObject({ call: true, mic: false, cam: true });
+    expect(bo).toMatchObject({ call: false });
+    expect(parseCallPresence({ id: "a", call: 1, mic: true })).toEqual({ id: "a", call: false, mic: true, cam: false });
+    expect(parseCallPresence({ call: true })).toBeNull();
+  });
+
+  it("offers the call, says who is in it, and closes the door when full", () => {
+    const members = [{ id: "h", name: "Ada", host: true, call: true, mic: true, cam: false }];
+    const call = idle();
+    const { rerender } = render(<WatchPartyPanel party={party({ members, call })} inviteUrl="" onLeave={vi.fn()} />);
+    expect(screen.getByText("Ada is in the call.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Join call" }));
+    expect(call.join).toHaveBeenCalledTimes(1);
+    rerender(<WatchPartyPanel party={party({ members, call: idle({ full: true }) })} inviteUrl="" onLeave={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Join call" })).toBeDisabled();
+  });
+
+  it("gives someone in the call their mic, camera and way out", () => {
+    const call = idle({ inCall: true, mic: true, error: "Your browser is blocking the camera." });
+    render(<WatchPartyPanel party={party({ call })} inviteUrl="" onLeave={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("Mute microphone"));
+    fireEvent.click(screen.getByLabelText("Turn camera on"));
+    fireEvent.click(screen.getByRole("button", { name: "Leave call" }));
+    expect(call.setMic).toHaveBeenCalledWith(false);
+    expect(call.setCam).toHaveBeenCalledWith(true);
+    expect(call.leave).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("blocking the camera");
   });
 
   it("will not join without a name", () => {

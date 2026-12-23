@@ -1,3 +1,4 @@
+import { parseSignal, type CallSignal } from "@/lib/partyCall";
 import { isScreenGuarded } from "@/lib/providers";
 
 /**
@@ -61,11 +62,20 @@ export interface PartyChat {
   text: string;
 }
 
-export interface PartyMember {
+/** Whether someone is in the call, and what they have switched on. */
+export interface CallPresence {
+  call: boolean;
+  mic: boolean;
+  cam: boolean;
+}
+
+export interface PartyIdentity {
   id: string;
   name: string;
   host: boolean;
 }
+
+export type PartyMember = PartyIdentity & CallPresence;
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 10000;
@@ -89,12 +99,29 @@ export function parseChat(data: unknown): PartyChat | null {
   return name && body ? { id: id.slice(0, 40), from: name, text: body } : null;
 }
 
-export function parseMembers(presence: Record<string, unknown[]>): PartyMember[] {
+const NOT_IN_CALL: CallPresence = { call: false, mic: false, cam: false };
+
+export function parseCallPresence(data: unknown): (CallPresence & { id: string }) | null {
+  if (!isObject(data) || typeof data.id !== "string") return null;
+  return { id: data.id, call: data.call === true, mic: data.mic === true, cam: data.cam === true };
+}
+
+export function parseMembers(
+  presence: Record<string, unknown[]>,
+  calls: ReadonlyMap<string, CallPresence> = new Map()
+): PartyMember[] {
   return Object.entries(presence)
     .flatMap(([id, entries]) => {
       const latest = entries[entries.length - 1];
       if (!isObject(latest) || typeof latest.name !== "string") return [];
-      return [{ id, name: cleanName(latest.name) || "Guest", host: latest.host === true }];
+      return [
+        {
+          id,
+          name: cleanName(latest.name) || "Guest",
+          host: latest.host === true,
+          ...(calls.get(id) ?? NOT_IN_CALL),
+        },
+      ];
     })
     .sort((a, b) => Number(b.host) - Number(a.host) || a.name.localeCompare(b.name));
 }
@@ -110,6 +137,7 @@ export interface PartyHandlers {
   onState: (state: PartyState) => void;
   onChat: (chat: PartyChat) => void;
   onMembers: (members: PartyMember[]) => void;
+  onSignal: (signal: CallSignal) => void;
   /** Someone arrived and wants to know where the host is. */
   onHello: () => void;
 }
@@ -117,12 +145,14 @@ export interface PartyHandlers {
 export interface PartyConnection {
   sendState: (state: PartyState) => void;
   sendChat: (chat: PartyChat) => void;
+  sendSignal: (signal: CallSignal) => void;
+  announce: (presence: CallPresence) => void;
   close: () => void;
 }
 
 export async function connectParty(
   code: string,
-  me: PartyMember,
+  me: PartyIdentity,
   handlers: PartyHandlers
 ): Promise<PartyConnection> {
   // Loaded only when a party is joined; nobody else pays for it.
@@ -138,6 +168,12 @@ export async function connectParty(
   const send = (event: string, payload: object) => {
     if (live) void channel.send({ type: "broadcast", event, payload });
   };
+  // Who is in the call, and with what on. Not part of presence, because the
+  // room closes on anyone who updates theirs more than 5 times in 30 seconds,
+  // and people tap mute more than that.
+  const calls = new Map<string, CallPresence>([[me.id, NOT_IN_CALL]]);
+  const sendMine = () => send("devices", { id: me.id, ...calls.get(me.id) });
+  const refresh = () => handlers.onMembers(parseMembers(channel.presenceState(), calls));
 
   channel
     .on("broadcast", { event: "state" }, ({ payload }) => {
@@ -148,8 +184,22 @@ export async function connectParty(
       const chat = parseChat(payload);
       if (chat) handlers.onChat(chat);
     })
-    .on("broadcast", { event: "hello" }, () => handlers.onHello())
-    .on("presence", { event: "sync" }, () => handlers.onMembers(parseMembers(channel.presenceState())))
+    .on("broadcast", { event: "call" }, ({ payload }) => {
+      const signal = parseSignal(payload);
+      if (signal?.to === me.id) handlers.onSignal(signal);
+    })
+    .on("broadcast", { event: "devices" }, ({ payload }) => {
+      const parsed = parseCallPresence(payload);
+      if (!parsed || parsed.id === me.id) return;
+      const { id, ...theirs } = parsed;
+      calls.set(id, theirs);
+      refresh();
+    })
+    .on("broadcast", { event: "hello" }, () => {
+      if (calls.get(me.id)?.call) sendMine();
+      handlers.onHello();
+    })
+    .on("presence", { event: "sync" }, refresh)
     // Runs again after every reconnect, which is when a missed action is caught up.
     .subscribe((status) => {
       if (closed) return;
@@ -157,8 +207,9 @@ export async function connectParty(
       if (live) {
         handlers.onStatus("connected");
         void channel.track({ name: me.name, host: me.host });
+        sendMine();
+        send("hello", {});
         if (me.host) handlers.onHello();
-        else send("hello", {});
       } else {
         handlers.onStatus("reconnecting");
       }
@@ -167,6 +218,14 @@ export async function connectParty(
   return {
     sendState: (state) => send("state", state),
     sendChat: (chat) => send("chat", chat),
+    sendSignal: (signal) => send("call", signal),
+    announce: (next) => {
+      const now = calls.get(me.id);
+      if (now?.call === next.call && now.mic === next.mic && now.cam === next.cam) return;
+      calls.set(me.id, next);
+      sendMine();
+      refresh();
+    },
     close: () => {
       closed = true;
       live = false;

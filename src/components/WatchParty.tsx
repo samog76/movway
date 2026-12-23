@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Crown, Send, X } from "lucide-react";
+import PartyCallBar from "@/components/PartyCall";
 import { MAX_CHAT, MAX_NAME, cleanName, loadPartyName } from "@/lib/watchParty";
 import type { WatchParty as Party } from "@/hooks/useWatchParty";
 
@@ -67,7 +68,7 @@ export default function WatchPartyPanel({ party, inviteUrl, onLeave }: { party: 
   }, [party.messages]);
 
   return (
-    <section aria-label="Watch party" className="glass flex h-[26rem] min-w-0 flex-col rounded-2xl lg:h-0 lg:min-h-full">
+    <section aria-label="Watch party" className={`glass flex min-w-0 flex-col rounded-2xl lg:h-0 lg:min-h-[max(100%,30rem)] ${party.call.inCall ? "h-[36rem]" : "h-[28rem]"}`}>
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-white">Watch party</h2>
@@ -88,6 +89,7 @@ export default function WatchPartyPanel({ party, inviteUrl, onLeave }: { party: 
             </li>
           ))}
         </ul>
+        <PartyCallBar party={party} />
         {party.status !== "connected" ? (
           <p role="status" className="text-xs text-white/60">
             {party.status === "connecting" ? "Connecting to the room…" : "Lost the connection. Trying again…"}

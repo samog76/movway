@@ -29,6 +29,7 @@ import { backendOnly, describeBackendError, fetchEpisodeSources, fetchMovieSourc
 import EpisodePicker from "@/components/EpisodePicker";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import GuardedEmbedPlayer from "@/components/GuardedEmbedPlayer";
+import { CallTiles } from "@/components/PartyCall";
 import WatchPartyPanel, { PartyNameForm } from "@/components/WatchParty";
 import { useEmbedPlayback } from "@/hooks/useEmbedPlayback";
 import { useWatchParty } from "@/hooks/useWatchParty";
@@ -482,7 +483,7 @@ export default function WatchPage() {
         {/* ── Player ── */}
         <div className={`mx-auto space-y-3 ${party.joined ? "max-w-[1700px]" : "max-w-[1400px]"}`}>
           <div className={party.joined ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_21rem]" : undefined}>
-            <div className="overflow-hidden rounded-2xl bg-black shadow-2xl shadow-black/60 ring-1 ring-white/10">
+            <div className="self-start overflow-hidden rounded-2xl bg-black shadow-2xl shadow-black/60 ring-1 ring-white/10">
               {partyCode && !party.joined ? (
                 <div className="flex aspect-video min-h-[15rem] w-full flex-col items-center justify-center gap-4 px-6 text-center">
                   <div className="space-y-1">
@@ -542,11 +543,14 @@ export default function WatchPage() {
                   onNextEpisode={isTV && !following ? () => selectEpisode(season, episode + 1) : undefined}
                   locked={following}
                   overlay={
-                    toast && lastMessage ? (
-                      <p className="glass pointer-events-none absolute right-4 top-4 z-20 max-w-xs break-words rounded-xl px-4 py-2.5 text-sm text-white">
-                        <span className="font-semibold">{lastMessage.from}</span> {lastMessage.text}
-                      </p>
-                    ) : null
+                    <div className="pointer-events-none absolute right-4 top-4 z-20 flex flex-col items-end gap-3">
+                      <CallTiles party={party} overlay />
+                      {toast && lastMessage && (
+                        <p className="glass max-w-xs break-words rounded-xl px-4 py-2.5 text-sm text-white">
+                          <span className="font-semibold">{lastMessage.from}</span> {lastMessage.text}
+                        </p>
+                      )}
+                    </div>
                   }
                 />
               ) : (

@@ -406,6 +406,30 @@ and episode changes are followed by everyone; there is a chat beside the video.
 Code: `src/lib/watchParty.ts`, `src/hooks/useWatchParty.ts`,
 `src/components/WatchParty.tsx`, and the party section of `WatchPage.tsx`.
 
+### Voice and video call
+
+"Join call" in the party panel. Sound and picture go straight between browsers
+(WebRTC, up to 6 people); the party's room only introduces them.
+
+- **No relay (TURN) server.** Two people whose networks both refuse direct
+  connections see "Can't connect". Fixing that needs a paid or metered service,
+  added to `ICE_SERVERS` in `src/lib/partyCall.ts`.
+- **One message per side.** Network candidates are gathered first, then sent
+  together, and mute and camera swap tracks in place. This keeps under the
+  room's 100 messages a second.
+- **Never put changing state in presence.** Supabase removes anyone who updates
+  theirs more than 5 times in 30 seconds. Mute and camera go by broadcast
+  (`devices`), and are sent again when someone arrives.
+- Someone who drops out is kept for 6 seconds in case they are reconnecting.
+  Supabase itself takes about 2 seconds to report a departure.
+- The film's sound comes from another site's frame, so Movway cannot lower it
+  while people talk. Headphones avoid the echo.
+- Tested with three browsers and simulated cameras on one machine, not yet
+  between two homes.
+
+Code: `src/lib/partyCall.ts`, `src/hooks/usePartyCall.ts`,
+`src/components/PartyCall.tsx`.
+
 ## 7. Traps that cost real time
 
 - **An http backend silently fails on the TV.** The packaged app serves itself from
