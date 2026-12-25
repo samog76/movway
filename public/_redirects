@@ -6,9 +6,4 @@
 # index.html for anything that is not a real file and let the router take over.
 #
 # Vite copies public/ verbatim into dist/, so this ships with every build.
-# MAINTENANCE: while this line is here every address on the website, real files
-# included ("!"), shows maintenance.html. Delete it to bring the site back.
-# Only Netlify reads this file, so the TV app and Vercel are unaffected.
-/*    /maintenance.html   200!
-
 /*    /index.html   200
