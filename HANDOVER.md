@@ -327,7 +327,7 @@ Players load in iframes, which neither path involves, so playback is
 unaffected; the guard was compiled and unit-tested but not yet run on a TV.
 Each refusal is logged: `adb logcat -s MovwayPopupGuard`.
 
-**Screen guard (web, staging only so far).** `GuardedEmbedPlayer` covers the
+**Screen guard (web).** `GuardedEmbedPlayer` covers the
 embed with a transparent layer that takes every click, so none reach the
 source's page, where its click-ads listen, and draws Movway's controls on top.
 With no commands to send, the controls work through the URL as in August:
@@ -378,7 +378,7 @@ does not enforce that today; if it starts, use VidZee or ask them.
 Fullscreen works in the sandbox. Neither source honoured `startAt`. Staging
 leads with VidZee (`VITE_DEFAULT_PROVIDER=vidzee`).
 
-## 6e. Watch party (2026-12-23, staging only)
+## 6e. Watch party (2026-12-23)
 
 A room reached by `?party=CODE` on a watch page. The host's play, pause, seek
 and episode changes are followed by everyone; there is a chat beside the video.
@@ -429,6 +429,14 @@ Code: `src/lib/watchParty.ts`, `src/hooks/useWatchParty.ts`,
 
 Code: `src/lib/partyCall.ts`, `src/hooks/usePartyCall.ts`,
 `src/components/PartyCall.tsx`.
+
+## 6f. What the main website offers (2026-12-25)
+
+`netlify.toml` holds the main site's settings; staging's are in Vercel and the TV
+app has none. `VITE_SOURCES` limits it to VidCore (screen guard), VidZee
+(sandboxed) and VidSrc, tried in that order. VidSrc is the only one that still
+opens ads on click. The other sources remain in `src/lib/providers.ts`: add an id
+to the list to bring one back.
 
 ## 7. Traps that cost real time
 

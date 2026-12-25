@@ -1,0 +1,10 @@
+# Settings for the main website only. The TV app and staging do not read this file.
+[build.environment]
+  # The only sources offered, in the order they are tried.
+  VITE_SOURCES = "vidcore,vidzee,vidsrc"
+  VITE_DEFAULT_PROVIDER = "vidcore"
+  # Played behind Movway's own controls, so clicks never reach the player.
+  VITE_SCREEN_GUARD_SOURCES = "vidcore"
+  # Watch party. The key is the publishable one, made to be public.
+  VITE_PARTY_URL = "https://lofvvzykdorkqrxnfsci.supabase.co"
+  VITE_PARTY_KEY = "sb_publishable_0qBWsBtWj4_GehSLE02xMA_DLi3cnLY"

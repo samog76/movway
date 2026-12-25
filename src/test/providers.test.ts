@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   VIDEO_PROVIDERS,
+  pickSources,
   nextProviderId,
   DEFAULT_PROVIDER_ID,
   getProvider,
@@ -40,6 +41,17 @@ describe("providers registry", () => {
   it("remembers a source that still exists", () => {
     saveProviderId("vixsrc");
     expect(loadProviderId()).toBe("vixsrc");
+  });
+});
+
+describe("choosing which sources a build offers", () => {
+  const ids = (list: string) => pickSources(list).map((p) => p.id);
+  it("offers only the listed ones, in that order", () => {
+    expect(ids("vidcore, VidZee,vidsrc,nope,vidcore")).toEqual(["vidcore", "vidzee", "vidsrc"]);
+  });
+  it("offers everything when the list is empty or names nothing real", () => {
+    expect(ids("")).toHaveLength(VIDEO_PROVIDERS.length);
+    expect(ids("nope")).toHaveLength(VIDEO_PROVIDERS.length);
   });
 });
 

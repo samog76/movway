@@ -217,7 +217,7 @@ const vidmarioUrl = (path: string, opts: { autonext?: boolean } = {}): string =>
  * because VixSrc is second choice, but because "the source said no" should cost
  * a few seconds rather than the whole app.
  */
-export const VIDEO_PROVIDERS: VideoProvider[] = [
+const ALL_PROVIDERS: VideoProvider[] = [
   {
     id: "vidsrc",
     autoFallback: true,
@@ -328,6 +328,19 @@ export const VIDEO_PROVIDERS: VideoProvider[] = [
     buildTVUrl: (id, season, episode) => vidmarioUrl(`tv/${id}/${season}/${episode}`, { autonext: true }),
   },
 ];
+
+/**
+ * VITE_SOURCES: comma-separated source ids, the only ones a build offers, in the
+ * order it tries them. Unknown ids are ignored; with none left, all are offered.
+ */
+export function pickSources(list: string): VideoProvider[] {
+  const picked = [...new Set(list.split(",").map((s) => s.trim().toLowerCase()))].flatMap(
+    (id) => ALL_PROVIDERS.find((p) => p.id === id) ?? []
+  );
+  return picked.length ? picked : ALL_PROVIDERS;
+}
+
+export const VIDEO_PROVIDERS = pickSources(String(import.meta.env.VITE_SOURCES ?? ""));
 
 /**
  * Next source to try when the current one will not play.
