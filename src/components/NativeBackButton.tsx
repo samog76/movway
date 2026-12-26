@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { returnToTop } from "@/lib/tv";
 import { runBackInterceptors, setRouterBackHandlerReady } from "@/lib/backHandler";
 
 /**
@@ -64,7 +65,7 @@ export default function NativeBackButton() {
       const stack = stackRef.current;
       if (stack.length > 1) {
         stack.pop();
-        navigateRef.current(stack[stack.length - 1], { replace: true });
+        navigateRef.current(stack[stack.length - 1], { replace: true, state: { back: true } });
         return;
       }
 
@@ -72,9 +73,12 @@ export default function NativeBackButton() {
       // session): send them home rather than out of the app.
       if (pathRef.current !== "/") {
         stackRef.current = ["/"];
-        navigateRef.current("/", { replace: true });
+        navigateRef.current("/", { replace: true, state: { back: true } });
         return;
       }
+
+      // From deep in the home screen, Back climbs to the top before it leaves.
+      if (returnToTop()) return;
 
       void App.exitApp();
     }).then((handle) => {

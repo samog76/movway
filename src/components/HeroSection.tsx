@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Play, Star, Tag } from "lucide-react";
 import { Movie, backdrop, genreName, getLogo, img, mediaTypeOf } from "@/lib/tmdb";
+import { isTvDevice } from "@/lib/tv";
 import MyListButton from "./MyListButton";
 
 const ROTATE_MS = 9000;
@@ -36,7 +37,7 @@ export function TitleArt({
 }
 
 export function HeroSkeleton() {
-  return <div className="h-[92svh] max-h-[1000px] min-h-[560px] w-full animate-pulse bg-card md:h-[100svh]" />;
+  return <div className="hero h-[92svh] max-h-[1000px] min-h-[560px] w-full animate-pulse bg-card md:h-[100svh]" />;
 }
 
 /**
@@ -45,6 +46,8 @@ export function HeroSkeleton() {
  * different title while someone is about to press it.
  */
 export default function HeroSection({ items }: { items: Movie[] }) {
+  const tv = isTvDevice();
+  const navigate = useNavigate();
   const [index, setIndex] = useState(0);
   const [held, setHeld] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -82,7 +85,8 @@ export default function HeroSection({ items }: { items: Movie[] }) {
       onBlur={(e) => {
         if (!sectionRef.current?.contains(e.relatedTarget as Node)) setHeld(false);
       }}
-      className="relative h-[92svh] max-h-[1000px] min-h-[560px] w-full overflow-hidden md:h-[100svh]"
+      data-tv-pin="top"
+      className="hero relative h-[92svh] max-h-[1000px] min-h-[560px] w-full overflow-hidden md:h-[100svh]"
     >
       <img
         key={movie.id}
@@ -132,7 +136,7 @@ export default function HeroSection({ items }: { items: Movie[] }) {
           </p>
         </div>
 
-        <div className="mt-7 flex w-full items-center justify-center gap-3 md:justify-between">
+        <div data-tv-row="hero" className="mt-7 flex w-full items-center justify-center gap-3 md:justify-between">
           <div className="flex items-center gap-3">
             <Link to={`/watch/${type}/${movie.id}`} data-tv-autofocus className="btn-play">
               <Play size={20} fill="currentColor" />
@@ -149,7 +153,10 @@ export default function HeroSection({ items }: { items: Movie[] }) {
                   role="tab"
                   aria-selected={i === index}
                   aria-label={`Show ${m.title || m.name}`}
-                  onClick={() => setIndex(i)}
+                  /* With a remote, passing over a dot shows its title, and OK
+                     opens it. A pointer clicks to look. */
+                  onFocus={tv ? () => setIndex(i) : undefined}
+                  onClick={() => (tv ? navigate(`/watch/${mediaTypeOf(m)}/${m.id}`) : setIndex(i))}
                   className={`h-2 rounded-full transition-all duration-300 ${
                     i === index ? "w-8 bg-white" : "w-2 bg-white/45 hover:bg-white/80 focus-visible:bg-white/80"
                   }`}

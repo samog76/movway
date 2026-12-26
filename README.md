@@ -105,11 +105,14 @@ matching `focus-visible` state.
 
 **D-pad navigation is ours, not the browser's.** Chromium moves focus in DOM
 order, which on a poster wall means landing on a row's scroll buttons and never
-reaching the posters — and anything scrolled outside a horizontal rail is
-unreachable entirely. `lib/tv.ts` instead picks the nearest focusable element in
-the direction pressed, keeps left/right inside the current row, and scrolls the
-rail as focus travels. Holding a direction switches from smooth to instant
-scrolling so fast movement never lags behind the remote.
+reaching the posters. `lib/tvMove.ts` picks the control one press away and
+`lib/tvGlide.ts` brings the screen to it, the way YouTube for TV does: the
+highlight keeps its place, the row slides under it, and each row remembers where
+you were. HANDOVER.md §6 has the details.
+
+**Films play in Android TV's own player**, not in the page: `PlayerActivity`
+shows the source full screen under Leanback's controls and reports it to the
+system through a `MediaSession`. HANDOVER.md §3b explains how.
 
 **TV mode is also a performance mode.** A TV SoC is far weaker than a phone, and
 this design's full-screen blended grain layer and three animated 140px blurs cost
@@ -138,25 +141,11 @@ npm run tv:apk
 That runs `build:tv` → `cap sync android` → `gradlew assembleRelease`. The output
 lands in `android/app/build/outputs/apk/release/`.
 
-Signing: `android/keystore.properties` (git-ignored) supplies the release keystore.
-Create one with:
-
-```bash
-keytool -genkeypair -v -keystore movway-release.keystore \
-  -alias movway -keyalg RSA -keysize 2048 -validity 10000
-```
-
-then write `android/keystore.properties`:
-
-```properties
-storeFile=../movway-release.keystore
-storePassword=…
-keyAlias=movway
-keyPassword=…
-```
-
-Without that file the release build falls back to debug signing, which still
-installs on a TV via sideload.
+Signing: releases carry Movway's own key, which the owner keeps. Put
+`movway-release.keystore` and `keystore.properties` in `android/` (both are
+git-ignored) before building. Without them the build falls back to this
+computer's debug key: fine for a clean TV, but it cannot update a copy signed
+with another key, and `scripts/release-manifest.mjs` refuses to publish it.
 
 ### TV-specific Android wiring
 

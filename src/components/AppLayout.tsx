@@ -1,6 +1,4 @@
-import { ReactNode, useEffect } from "react";
-import { useLocation } from "react-router-dom";
-import { seedFocusSoon } from "@/lib/tv";
+import { ReactNode } from "react";
 import TopNav from "./TopNav";
 
 /**
@@ -9,13 +7,6 @@ import TopNav from "./TopNav";
  * standard inset and start below the navigation.
  */
 export default function AppLayout({ children, bleed = false }: { children: ReactNode; bleed?: boolean }) {
-  const { pathname } = useLocation();
-
-  // Never leave a TV screen with nothing focused.
-  useEffect(() => {
-    seedFocusSoon();
-  }, [pathname]);
-
   return (
     <div className="relative min-h-screen bg-background">
       <TopNav />

@@ -13,6 +13,7 @@ import {
   Movie,
 } from "@/lib/tmdb";
 import { PosterCard } from "@/components/ContentRow";
+import FaultReport from "@/components/FaultReport";
 import PageHeader, { POSTER_GRID } from "@/components/PageHeader";
 
 interface CategoryConfig {
@@ -40,9 +41,8 @@ function Placard({ title, note }: { title: string; note: string }) {
   );
 }
 
-function Grid({ items, isLoading, isError }: { items?: Movie[]; isLoading: boolean; isError: boolean }) {
-  if (isError)
-    return <Placard title="Couldn't load this catalogue" note="TMDB did not answer. Try again in a moment." />;
+function Grid({ items, isLoading, error }: { items?: Movie[]; isLoading: boolean; error: unknown }) {
+  if (error) return <FaultReport title="Couldn't load this catalogue" error={error} />;
   if (isLoading)
     return (
       <div className={POSTER_GRID}>
@@ -53,7 +53,7 @@ function Grid({ items, isLoading, isError }: { items?: Movie[]; isLoading: boole
     );
   if (!items?.length) return <Placard title="Nothing here yet" note="No titles in this category right now." />;
   return (
-    <div className={POSTER_GRID}>
+    <div data-tv-grid="titles" className={POSTER_GRID}>
       {items.map((item) => (
         <PosterCard key={`${item.id}`} item={item} />
       ))}
@@ -64,7 +64,7 @@ function Grid({ items, isLoading, isError }: { items?: Movie[]; isLoading: boole
 /** Pill toggle, the filter idiom used across the app. */
 function Pills<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="glass flex rounded-full p-1" role="tablist">
+    <div data-tv-row="filter" className="glass flex rounded-full p-1" role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -91,7 +91,7 @@ function ServiceCatalogue({ serviceId }: { serviceId: number }) {
     staleTime: 24 * 60 * 60 * 1000,
   });
   const name = services?.find((s) => s.provider_id === serviceId)?.provider_name ?? "Service";
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["service-titles", serviceId, type],
     queryFn: () => getServiceTitles(serviceId, type),
   });
@@ -111,7 +111,7 @@ function ServiceCatalogue({ serviceId }: { serviceId: number }) {
           />
         }
       />
-      <Grid items={data?.results} isLoading={isLoading} isError={isError} />
+      <Grid items={data?.results} isLoading={isLoading} error={error} />
     </div>
   );
 }
@@ -121,7 +121,7 @@ export default function BrowsePage() {
   const serviceId = /^service-(\d+)$/.exec(category)?.[1];
   const config = CATEGORY_CONFIG[category];
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: [config?.queryKey ?? "browse", category],
     queryFn: config?.fetcher ?? (() => Promise.resolve({ results: [] as Movie[] })),
     enabled: !!config,
@@ -146,7 +146,7 @@ export default function BrowsePage() {
         title={config.label}
         aside={count > 0 ? <span className="text-sm text-white/50">{count} titles</span> : undefined}
       />
-      <Grid items={data?.results} isLoading={isLoading} isError={isError} />
+      <Grid items={data?.results} isLoading={isLoading} error={error} />
     </div>
   );
 }

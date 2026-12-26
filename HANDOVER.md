@@ -3,7 +3,7 @@
 Everything a fresh session needs to pick this up: what the app is, what was built,
 what was proven impossible and why, and the one task waiting at the front of the queue.
 
-**State:** v1.7.0 · versionCode 19 · 81 tests passing
+**State:** v2.0.0 · versionCode 22 · 219 web tests and 14 Android tests passing
 
 ---
 
@@ -32,15 +32,18 @@ classes there are the building blocks.
 | Area | State | Notes |
 |---|---|---|
 | Browsing & search | **works** | Home, Browse, Search, watch page with episode picker and cast. Search keeps its query in the URL so Back returns to results. |
-| D-pad navigation | **works** | Geometric focus walker with zones. Focus lands on the player on arrival. |
+| D-pad navigation | **works** | Pinned highlight, rows that remember their card, glide scrolling measured from YouTube for TV. See §6. |
 | Back button | **works** | Steps back through the app; exits only from the first screen. |
-| Native player | **needs a backend** | Movway's own `<video>` + hls.js with working controls. Active only when a streaming backend is configured. |
+| TV app player | **works** | Android TV's own player surface (Leanback + MediaSession) over every source. See §3b. |
+| Web native player | **needs a backend** | Movway's own `<video>` + hls.js with working controls. Active only when a streaming backend is configured. |
 | Embedded player | **default unproven** | vidsrc.mov leads by the owner's choice but was never seen to play from the development network — see §6c. VixSrc, VidLink and VidCore follow; VixSrc is the one measured to work (§3). |
 | Streaming backend | **next up** | Needs a CinePro Core instance on an **https** address. The one outstanding task. |
 
 ---
 
-## 3. How playback is controlled
+## 3. How playback is controlled on the website
+
+The TV app no longer plays this way; see §3b.
 
 VixSrc sits behind vidsrc.mov (§6c), with VidLink and VidCore after it. What VixSrc supports was **measured against the live player**, not
 taken from its docs — and the docs were wrong in one place that mattered.
@@ -95,6 +98,44 @@ removed. Nothing on screen depends on it.
 CinePro Core address is set in Settings, Movway plays the stream in its own `<video>` with
 hls.js instead of embedding anything, which is strictly better — every control is a plain
 operation on an element the app owns. See §4.
+
+## 3b. How the TV app plays (2026-12-26)
+
+Play on a TV opens `PlayerActivity`, not a page in the app's WebView. The viewer
+gets Android TV's own controls, full screen, and the system knows what is on:
+the remote's media keys, the home screen's "now playing" and voice commands all
+work through a `MediaSession`.
+
+- **The source is still the source's page**, framed as the website frames it, in
+  a second WebView (`WebStage`). Movway does not extract, proxy or re-serve
+  anyone's stream. `res/raw/player_bridge.js` runs in every frame, finds the
+  page's own `<video>`, makes it fill the screen, reports its position and
+  subtitles, and does what the remote asks: play, pause, seek, tracks.
+- `PagePlayer` presents that `<video>` as a Media3 `Player`, so Leanback's
+  controls and the `MediaSession` treat it like any other film. With a streaming
+  backend set (§4), `DirectPlayer` plays the stream in ExoPlayer instead.
+- `src/lib/tvPlayer.ts` sends the queue (a film, or the season from the chosen
+  episode) and receives progress, which feeds Continue Watching.
+- **A source that shows nothing for 40 s** hands over to the next one, unless the
+  viewer picked it; then it says so and offers the list. VidSrc needs a press on
+  its own play button, so a pointer appears for it. "The source's page" in the
+  controls brings the pointer up on any source.
+- **Messages from a closed page arrive late.** `WebStage` checks which WebView
+  each one came from. Without that the next episode started where the last one
+  was, or was marked as finished before it began.
+- **Questions keep the remote to their own buttons** (`onQuestionKey`). The film's
+  controls are still there underneath, invisible, and Android's focus search
+  finds them.
+- **The page's process can be killed** when a TV runs short of memory. The film
+  reopens where it was; `MainActivity` does the same for the app's own page.
+- **`MainActivity` finishes itself when it is not the first screen.** A TV's home
+  screen, an installer's "Open" button and a file manager start the app with
+  different intents, and Android answers with a second copy over a paused film.
+
+Seen playing on an emulator: VidZee, and test pages covering autoplay, a page
+that needs a click, a page that never starts, subtitles, end of episode, media
+keys, Home and back, and a killed page. Not seen: VidCore, which refuses the
+development network, and any real television.
 
 ## 4. The one task outstanding
 
@@ -177,7 +218,14 @@ and resumed it, and no third-party host was contacted.
 
 | Path | What it does |
 |---|---|
-| `src/lib/tv.ts` | The D-pad. Geometric focus walker with zones, key-code translation for real remote hardware, focus seeding. The most subtle file in the project. |
+| `src/lib/tv.ts` | The remote's keys: Android key codes, held keys, OK and holding OK, where each screen's highlight starts. |
+| `src/lib/tvMove.ts` | Which control is one press away, and where the screen settles around it. |
+| `src/lib/tvGlide.ts` | The scrolling itself: chases a target instead of easing to it. |
+| `src/pages/TvTitlePage.tsx`, `src/components/Tv*.tsx` | TV-only screens: a title, its pickers, the on-screen keyboard. |
+| `src/lib/tvPlayer.ts` | What the app hands to Android's player and what it hears back. |
+| `android/.../PlayerActivity.java` | The TV player's screen, and which key goes where. See §3b. |
+| `android/.../WebStage.java`, `res/raw/player_bridge.js` | The source's page, and the script that works its video. |
+| `android/.../ControlsFragment.java`, `PagePlayer.java` | Leanback's controls and the Media3 player they drive. |
 | `android/.../PopupGuardPlugin.java` | Refuses ad pop-ups and redirects inside the TV app's WebView. See §6d. |
 | `src/components/TopNav.tsx` | Glass navigation bar, the phone tab bar, and Back handling while the remote is in the bar. |
 | `src/lib/omss.ts` | Client for the streaming backend. Fetches sources, resolves proxy paths, ranks sources, flags addresses the packaged app can't reach. |
@@ -196,24 +244,28 @@ and resumed it, and no third-party host was contacted.
 
 ## 6. How the remote works
 
-- **Focus zones.** The navigation bar and the page are separate zones. The bar is marked
-  `data-focus-edge="top"`: Up enters it only from the first row of a page, landing on the
-  current section, and Down returns to the page's landing control (Play, the player). Left
-  and Right never cross into or out of it. The bar is `fixed`, so mid-page it is
-  geometrically "above" everything; without the zone rule, Up from any row whose neighbour
-  had scrolled off screen would jump into the menu. The walker still supports a side `rail`
-  zone, which the tests exercise, though no screen uses one now.
+Rebuilt on 2026-12-26 from two apps the owner supplied, measured frame by frame:
+YouTube for TV, and ElephTV, which uses Android's Leanback grids.
 
-- **Off-axis scoring.** Vertical moves score horizontal *overlap*, not centre distance.
-  Centre distance punishes an element for being wide, which made the full-width player cost
-  more to reach than a small dropdown far below it.
+- **The highlight stays put and the row moves.** It rests in the second slot of a
+  row, and the row's title at the same height on screen, so the eye never has to
+  look for it. Each row remembers its card; a new row opens on its first.
+- **Scrolling chases a target** (`tvGlide.ts`): it leaves at once and settles
+  softly, about 0.2 s along a row and 0.35 s between rows. Browser smooth
+  scrolling eases in as well, so every press began with a pause.
+- **A held key is paced** (`HELD_STEP`), 150 ms a card, because Android repeats
+  twenty times a second. It stops at a row's end and never runs into the menu.
+- **The menu bar** is entered with Up from the top of a page, on the section you
+  are in, and left with Down or Back. It slides away as soon as the page starts
+  down: `TopNav` asks where the scroll is going, not where it has got to.
+- **Refused presses are consumed**, or Chromium would move the highlight itself.
+- **Markup:** `data-tv-row` and `data-tv-grid` group cards, `data-tv-pin` says how
+  the page rests, `data-tv-autofocus` names where a screen starts,
+  `data-tv-hold` gives a card a long press, `data-focus-trap` marks a dialog.
+- **Back, innermost first.** Dialog, menu, top of the page, previous screen, exit.
 
-- **Refused presses are consumed.** Reaching the end of a page consumes the key rather than
-  passing it to Chromium's DOM-order navigation, which ignores zones. An edge should feel
-  like a wall.
-
-- **Back, innermost first.** Player → menu → route → exit. Back never closes the app from an
-  inner screen, and a boot-time handler covers the window before React mounts.
+To check a change, open the dev server with `?tv=1` at 960×540, which is what a
+1080p Android TV reports, and use the arrow keys.
 
 ---
 
@@ -324,7 +376,7 @@ anything a player's scripts can see or detect:
    `NavigationPolicy`, plain Java with JVM unit tests.
 
 Players load in iframes, which neither path involves, so playback is
-unaffected; the guard was compiled and unit-tested but not yet run on a TV.
+unaffected. `WebStage` refuses the same two things for the TV player's page.
 Each refusal is logged: `adb logcat -s MovwayPopupGuard`.
 
 **Screen guard (web).** `GuardedEmbedPlayer` covers the
@@ -499,7 +551,7 @@ in `download-site/index.html`.
 ```bash
 # checks — all must pass before shipping
 npm run typecheck     # tsc -b; plain `npx tsc --noEmit` checks NOTHING here
-npm run test          # 96 tests
+npm run test          # 219 tests
 npm run lint
 npm run build
 
@@ -507,7 +559,7 @@ npm run build
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 npm run tv:apk        # build:tv → cap sync android → gradlew assembleRelease
 
-# ship
+# ship (needs Movway's signing key, below)
 cp android/app/build/outputs/apk/release/app-release.apk download-site/movway.apk
 node scripts/release-manifest.mjs   # version.json — MUST run, or no device is offered the update
 
@@ -517,6 +569,20 @@ grep -rho "some-string-from-your-change" /tmp/check/assets/public/assets/*.js | 
 ```
 
 ---
+
+### The signing key
+
+Android installs an update only over a copy signed with the same key. Every APK
+up to 1.9.0 was signed with one computer's debug key (SHA-256 `f928b209…`), and a
+build from any other computer could not go over it. From 2.0.0 there is a key of
+Movway's own (`502d9884…`), held by the owner as `movway-release.keystore` and
+`keystore.properties`. **Ask the owner for both files and put them in `android/`
+before building a release.** Git ignores them there; the repo is public, so they
+must never be committed. `release-manifest.mjs` refuses an APK signed with
+anything else.
+
+Going from 1.9.0 or older to 2.0.0 therefore takes one uninstall, which also
+clears that TV's My List and Continue Watching.
 
 ### Staging, before anything reaches main
 
@@ -551,22 +617,39 @@ installs it on the device.
 - The default source is the repo itself — `raw.githubusercontent.com/samog76/movway/main/
   download-site/version.json`. It is public, it is already where shipping pushes the APK, and
   it needs no deploy of its own to be current. Settings can point elsewhere.
-- `UpdatePlugin.java` does what the WebView cannot: fetches over the platform's HTTP stack,
-  checks the SHA-256 before anything is installed, and hands the file to Android's package
-  installer through the FileProvider at `${applicationId}.fileprovider`. **That authority must
-  match the one in AndroidManifest.xml or the install crashes** — verify with
-  `aapt2 dump xmltree --file AndroidManifest.xml download-site/movway.apk`.
-- It downloads to `getCacheDir()`, which the existing `@xml/file_paths` already shares via
-  `cache-path`. Moving it to `getExternalFilesDir()` would need a new `external-files-path`
-  entry or `getUriForFile` throws.
+- `UpdatePlugin.java` does what the WebView cannot. It downloads the build, checks
+  it (hash, package, version, signing key), and installs it through Android's
+  `PackageInstaller`, which reports back. Before 2.0.0 it opened the file with an
+  intent and heard nothing, so a refused install looked like a dead button.
+- `requestInstallPermission` opens the switch for "install unknown apps" and
+  answers when the viewer comes back, so the update carries on by itself.
+- Each failure has a code (`UpdateFault` in `src/lib/updater.ts`) and a sentence
+  saying what to do. `OTHER_KEY` is the one that needs an uninstall.
+- Installing closes the app. Android 9 and older let it reopen itself
+  (`UpdatedReceiver`); newer versions refuse, so the screen says to open it again.
 - Local plugins are not auto-discovered: `MainActivity.onCreate` calls
   `registerPlugin(UpdatePlugin.class)` before `super`. Without it the web layer's calls
   silently resolve to nothing.
 - Version comparison is numeric per segment, not string order — "1.10.0" must beat "1.9.0".
   Version *code* wins when both sides have one, since that is what Android orders installs by.
 
-The updater cannot deliver itself: a device must be on 1.9.0 or later before any of this runs,
-so that one install is still by hand.
+Tested on an emulator: permission refused and granted, a silent update, one with
+Android's confirmation accepted and cancelled, a damaged file, a missing file,
+another key, and nothing newer.
+
+## 8d. Testing on an Android TV emulator in a cloud container
+
+There is no KVM, so it is slow, but it runs the real app. What it took:
+
+- An API 33 x86_64 image at `wm size 960x540; wm density 160`, `-gpu swangle`
+  (the default software renderer crashes on video), and
+  `ro.hw_timeout_multiplier=12` or Android kills the app as unresponsive.
+- `adb shell input keyevent` for the remote: 19–23 for the D-pad, 4 for Back, 85
+  for play/pause. `dumpsys media_session` shows the player's true state.
+- A throwaway copy of the project that trusts the container's proxy certificate.
+  The release build must not.
+- A small https server with test pages; the real sources are too slow here to
+  test timing against.
 
 ## 8c. Reverse engineering with REA
 
@@ -593,12 +676,8 @@ JavaScript analysis for smaller third-party scripts.
 
 ## 9. Worth doing after the backend is up
 
-- **Cast and footer are unreachable with a remote.** Cast entries are plain `<div>`s with no
-  tabindex, so the D-pad can't scroll to them.
 - **Subtitles are WebVTT only.** SRT and ASS from the backend are filtered out rather than
   converted, so those titles show no subtitle option.
-- **Resume position isn't stored.** `continueWatching` keeps season and episode but not a
-  timestamp; the native player now knows real positions, so this is newly possible.
 - **History has no screen.** My List now exists (`src/lib/myList.ts`, `/list`), saved on
   the device like Continue Watching; a viewing history page does not.
 - **Quality switching reloads the stream.** It swaps the source rather than using the HLS

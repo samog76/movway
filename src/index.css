@@ -58,7 +58,7 @@
     --sidebar-border: 150 12% 15%;
     --sidebar-ring: 0 0% 100%;
 
-    --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-body: "Inter", "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
     /* Height reserved for the floating navigation. */
     --nav-h: 6.5rem;
@@ -167,26 +167,88 @@
 
 @layer base {
   html.tv {
-    /* TV WebViews report anywhere from 960 to 1920 CSS px, so size the whole
-       UI off the viewport instead of pinning it — this one line rescales the
-       app for any panel. The floor sits above the 16px desktop default
-       because the screen is metres away, not on a desk. */
-    font-size: clamp(17px, 1.6vw, 28px);
+    /* A TV reports anywhere from 960 to 1920 CSS px for the same glass, so the
+       whole UI is sized off the width: this one line fits it to any panel. */
+    font-size: clamp(15px, 1.6667vw, 32px);
 
-    /* Title-safe inset. Older panels crop the edges; newer ones do not, so
-       keep it modest rather than wasting real estate. */
-    --tv-inset: 2.2vmin;
+    /* 5% from each side and the top: older panels crop their edges. */
+    --tv-x: 3rem;
+    --nav-h: 5.6rem;
+
+    /* lib/tvGlide.ts moves the page; the browser's own easing would fight it. */
+    scroll-behavior: auto;
   }
 
   html.tv .tv-safe {
-    padding-left: calc(1rem + var(--tv-inset));
-    padding-right: calc(1rem + var(--tv-inset));
+    padding-left: var(--tv-x);
+    padding-right: var(--tv-x);
   }
 
   /* ── Focus is the cursor: it must be unmissable across a room ── */
   html.tv :focus-visible {
     outline: 0.2rem solid hsl(0 0% 100%);
-    outline-offset: 0.2rem;
+    outline-offset: 0.18rem;
+  }
+
+  /* ── Rows ──
+     Clipped sideways by their own scrolling, so they carry room above and
+     below for the highlighted card to grow into, and give it back as margin.
+     Snapping would drag a glide to the nearest card on every frame. */
+  html.tv [data-tv-row] {
+    position: relative;
+    scroll-snap-type: none;
+    scroll-behavior: auto;
+  }
+  html.tv .tv-rail {
+    gap: 0.95rem;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+    margin-top: -0.35rem;
+    margin-bottom: -1rem;
+  }
+  /* The last card may rest away from the edge, like every other card. */
+  html.tv .tv-rail::after {
+    content: "";
+    flex: 0 0 1px;
+  }
+  html.tv .poster-slot {
+    width: 7.75rem;
+  }
+  html.tv .service-slot {
+    width: 5rem;
+  }
+  html.tv .poster-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.1rem 0.95rem;
+  }
+  html.tv .home-rows > * + * {
+    margin-top: 1.9rem;
+  }
+
+  html.tv h1 {
+    font-size: 2.1rem;
+  }
+
+  /* Said once, when it is useful: while the remote is in that row. */
+  html.tv .row-hint {
+    opacity: 0;
+  }
+  html.tv section:focus-within .row-hint {
+    opacity: 1;
+  }
+
+  /* Row arrows are a mouse affordance. */
+  html.tv .row-nav {
+    display: none;
+  }
+
+  /* ── The menu bar steps aside once the page moves ── */
+  html.tv header[data-focus-edge="top"] {
+    padding-top: 1.35rem;
+    transition: transform 220ms cubic-bezier(0.26, 0.86, 0.44, 0.985);
+  }
+  html.tv header[data-away] {
+    transform: translateY(-130%);
   }
 
   /* ── Performance ── */
@@ -200,38 +262,33 @@
     background: rgb(12 22 17 / 0.9);
   }
 
-  /* Scroll snapping fights programmatic scrolling: the browser animates to the
-     focused card, then snap yanks it somewhere else. */
-  html.tv .snap-x {
-    scroll-snap-type: none;
+  /* ── Hero ──
+     Shorter than the screen, so the first row is already in view and says
+     which way to go. Older TV WebViews have no svh unit; vh is the same here. */
+  html.tv .hero {
+    height: 82vh;
+    min-height: 0;
+    max-height: none;
   }
-
-  /* Row arrows are a mouse affordance. Left in place they sit beside every
-     row and swallow the D-pad presses meant for the posters. */
-  html.tv .row-nav {
-    display: none;
-  }
-
-  /* ── Hero fits a 540px-tall viewport ──
-     A 1080p TV reports 960×540 CSS px. At 10-foot type sizes the full hero
-     copy runs up under the navigation, so the title art shrinks, the synopsis
-     stops at two lines and the block sits lower. */
   html.tv .hero-body {
-    bottom: 12%;
+    bottom: 3.2rem;
   }
-  /* Rows still rise into the hero, but by a fixed amount: a rem here is
-     nearly twice a desktop one, and the pull would cover the Play button. */
   html.tv .home-rows.-mt-16 {
-    margin-top: -2.5rem;
+    margin-top: -1.6rem;
   }
   html.tv .hero-logo {
-    max-height: 5.5rem;
+    max-height: 6rem;
+    max-width: 24rem;
   }
   html.tv .hero-overview {
     -webkit-line-clamp: 2;
+    max-width: 32rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    margin-top: 0.8rem;
   }
 
-  /* No pointer on a TV — reclaim the gutter. */
+  /* No pointer on a TV: reclaim the gutter. */
   html.tv ::-webkit-scrollbar {
     width: 0;
     height: 0;
@@ -241,7 +298,7 @@
      compositor track every node on screen. */
   html.tv a,
   html.tv button {
-    transition-duration: 120ms;
+    transition-duration: 140ms;
   }
 }
 

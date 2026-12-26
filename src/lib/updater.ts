@@ -38,15 +38,66 @@ export interface InstalledVersion {
 interface UpdaterPlugin {
   currentVersion(): Promise<InstalledVersion>;
   canInstall(): Promise<{ granted: boolean }>;
-  requestInstallPermission(): Promise<void>;
-  downloadAndInstall(options: { url: string; sha256?: string }): Promise<void>;
+  /** Answers when the viewer comes back from settings, with what they chose. */
+  requestInstallPermission(): Promise<{ granted: boolean; where: PermissionScreen }>;
+  /** Fetches and checks the build. Rejects with an `UpdateFault` code. */
+  download(options: { url: string; sha256?: string }): Promise<void>;
+  /** Installs what was downloaded. A success ends the app, so nothing follows it. */
+  install(): Promise<void>;
   addListener(
     event: "progress",
     handler: (progress: DownloadProgress) => void
   ): Promise<PluginListenerHandle>;
 }
 
+/** Which settings screen this TV had to offer. */
+export type PermissionScreen = "none" | "switch" | "app" | "settings";
+
+export type UpdateFault =
+  | "DOWNLOAD"
+  | "DAMAGED"
+  | "NOT_NEWER"
+  | "OTHER_KEY"
+  | "CANCELLED"
+  | "NO_ROOM"
+  | "REFUSED";
+
 export const Updater = registerPlugin<UpdaterPlugin>("Updater");
+
+/** Where a build can be taken by hand when the app cannot take it itself. */
+export const DOWNLOAD_PAGE = "movway.vercel.app";
+
+/**
+ * What went wrong and what to do about it, for someone holding a remote.
+ * `retry` is false when pressing the button again could only fail the same way.
+ */
+export function describeUpdateFault(error: unknown): { reason: string; retry: boolean } {
+  const code = (error as { code?: string } | null)?.code as UpdateFault | undefined;
+  const detail = error instanceof Error ? error.message : String(error ?? "");
+  switch (code) {
+    case "DOWNLOAD":
+      return { reason: `The download didn't finish. Check the TV's connection and try again. (${detail})`, retry: true };
+    case "DAMAGED":
+      return { reason: "The download arrived damaged, so it was thrown away. Try again.", retry: true };
+    case "NOT_NEWER":
+      return { reason: "The published build is no newer than this one.", retry: false };
+    case "OTHER_KEY":
+      return {
+        reason:
+          `This update can't go over the version you have, because it is signed with a different key. ` +
+          `Uninstall Movway once, then install it again from ${DOWNLOAD_PAGE}. Updates will work from here after that.`,
+        retry: false,
+      };
+    case "CANCELLED":
+      return { reason: "The install was cancelled. Nothing has changed.", retry: true };
+    case "NO_ROOM":
+      return { reason: "This TV has no room for the update. Remove an app you don't use, then try again.", retry: true };
+    case "REFUSED":
+      return { reason: `Android didn't install the update. (${detail})`, retry: true };
+    default:
+      return { reason: detail || "Something went wrong.", retry: true };
+  }
+}
 
 export const DEFAULT_MANIFEST_URL =
   "https://raw.githubusercontent.com/samog76/movway/main/download-site/version.json";

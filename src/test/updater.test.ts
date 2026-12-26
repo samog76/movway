@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   DEFAULT_MANIFEST_URL,
+  DOWNLOAD_PAGE,
   compareVersions,
+  describeUpdateFault,
   isNewer,
   loadManifestUrl,
   parseManifest,
@@ -112,5 +114,30 @@ describe("where updates are taken from", () => {
     saveManifestUrl("https://example.com/version.json");
     saveManifestUrl("   ");
     expect(loadManifestUrl()).toBe(DEFAULT_MANIFEST_URL);
+  });
+});
+
+describe("saying why an update failed", () => {
+  const fault = (code: string) => describeUpdateFault(Object.assign(new Error("detail"), { code }));
+
+  it("does not offer a retry that could only fail again", () => {
+    expect(fault("OTHER_KEY").retry).toBe(false);
+    expect(fault("NOT_NEWER").retry).toBe(false);
+  });
+
+  it("offers one for anything the viewer can put right", () => {
+    for (const code of ["DOWNLOAD", "DAMAGED", "CANCELLED", "NO_ROOM", "REFUSED"]) {
+      expect(fault(code).retry, code).toBe(true);
+    }
+  });
+
+  it("tells someone with an unreplaceable build where to get another", () => {
+    expect(fault("OTHER_KEY").reason).toContain(DOWNLOAD_PAGE);
+    expect(fault("OTHER_KEY").reason).toMatch(/uninstall/i);
+  });
+
+  it("always has something to say", () => {
+    expect(describeUpdateFault(new Error("odd")).reason).toBe("odd");
+    expect(describeUpdateFault(undefined).reason).not.toBe("");
   });
 });

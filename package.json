@@ -1,7 +1,7 @@
 {
   "name": "vite_react_shadcn_ts",
   "private": true,
-  "version": "1.9.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:tv": "VITE_NATIVE=1 vite build",
+    "build:tv": "VITE_NATIVE=1 VITE_SOURCES=vidcore,vidzee,vidsrc VITE_DEFAULT_PROVIDER=vidcore vite build",
     "tv:sync": "npm run build:tv && cap sync android",
     "tv:apk": "npm run tv:sync && cd android && ./gradlew assembleRelease",
     "tv:staging": "npm run tv:sync && cd android && ./gradlew assembleStaging",
@@ -21,6 +21,7 @@
     "@capacitor/android": "^7.6.8",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.8",
+    "@fontsource-variable/inter": "^6.0.0",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",

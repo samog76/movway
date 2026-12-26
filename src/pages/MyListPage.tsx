@@ -15,7 +15,7 @@ export default function MyListPage() {
       />
 
       {list.length ? (
-        <div className={POSTER_GRID}>
+        <div data-tv-grid="list" className={POSTER_GRID}>
           {list.map((item) => (
             <PosterCard key={`${item.media_type}-${item.id}`} item={item} />
           ))}

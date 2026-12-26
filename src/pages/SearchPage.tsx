@@ -5,6 +5,8 @@ import { searchMulti, Movie } from "@/lib/tmdb";
 import { Search, X } from "lucide-react";
 import { PosterCard } from "@/components/ContentRow";
 import PageHeader, { POSTER_GRID } from "@/components/PageHeader";
+import TvSearch from "@/components/TvSearch";
+import { isTvDevice } from "@/lib/tv";
 
 const SUGGESTIONS = ["Dune", "Severance", "Akira", "Blade Runner", "Chainsaw Man"];
 
@@ -34,6 +36,10 @@ export default function SearchPage() {
     data?.results?.filter(
       (r) => r.poster_path && (r.media_type === "movie" || r.media_type === "tv")
     ) ?? [];
+
+  if (isTvDevice()) {
+    return <TvSearch query={query} onChange={setQuery} active={active} loading={isFetching} results={results} />;
+  }
 
   return (
     <div className="space-y-8">
@@ -90,7 +96,7 @@ export default function SearchPage() {
           ))}
         </div>
       ) : results.length > 0 ? (
-        <div className={POSTER_GRID}>
+        <div data-tv-grid="results" className={POSTER_GRID}>
           {results.map((item) => (
             <PosterCard key={`${item.media_type}-${item.id}`} item={item} />
           ))}

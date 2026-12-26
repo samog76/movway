@@ -1,10 +1,19 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { readFileSync } from "fs";
 
 const { version } = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf-8"));
+
+/**
+ * The packaged app carries its typeface: waiting on Google Fonts holds up the
+ * first paint on a slow TV, and shows the wrong face entirely when offline.
+ */
+const bundledFont = (): Plugin => ({
+  name: "movway-bundled-font",
+  transformIndexHtml: (html) => html.replace(/\s*<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>/g, ""),
+});
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -18,7 +27,7 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react(), mode === "development" && componentTagger(), !!process.env.VITE_NATIVE && bundledFont()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

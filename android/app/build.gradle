@@ -1,8 +1,10 @@
 apply plugin: 'com.android.application'
 
-// Release signing is opt-in: drop an (uncommitted) android/keystore.properties
-// next to this module to sign properly. Without it the release build is signed
-// with the debug key, which still sideloads onto a TV — it just can't go to Play.
+// Releases are signed with Movway's own key: android/keystore.properties and the
+// keystore it names, neither of them committed (HANDOVER.md §8). Without them the
+// build falls back to this computer's debug key. That installs on a clean TV,
+// but never over a copy signed on another computer, so it must not be published;
+// scripts/release-manifest.mjs refuses to.
 def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) {
@@ -16,8 +18,8 @@ android {
         applicationId "app.movway.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "1.9.0"
+        versionCode 22
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -70,6 +72,19 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+
+    // Playback on Android TV's own player surface (see PlayerActivity):
+    // Leanback draws the controls, Media3 connects them to whatever is playing
+    // and tells the system about it.
+    implementation "androidx.fragment:fragment:$androidxFragmentVersion"
+    implementation "androidx.leanback:leanback:$androidxLeanbackVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
+    implementation "androidx.media3:media3-session:$media3Version"
+    implementation "androidx.media3:media3-ui:$media3Version"
+    implementation "androidx.media3:media3-ui-leanback:$media3Version"
+
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

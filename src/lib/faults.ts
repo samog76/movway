@@ -21,8 +21,9 @@ export function describeFault(error: unknown): Fault {
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
 
   // fetch() rejects with a TypeError for anything below HTTP: DNS, TLS, no
-  // route. The wording differs per engine, hence the spread of matches.
-  const isNetwork = /failed to fetch|load failed|networkerror|network request failed/i.test(
+  // route. The wording differs per engine, and the native client has its own,
+  // hence the spread of matches.
+  const isNetwork = /failed to fetch|load failed|networkerror|network request failed|failed to connect|unable to resolve host|timed? ?out|handshake|unreachable|connection (reset|closed|abort)/i.test(
     message
   );
 
@@ -30,7 +31,7 @@ export function describeFault(error: unknown): Fault {
     return {
       cause: "This device is offline",
       detail: message,
-      hint: "Android reports no network connection. Reconnect the TV to Wi-Fi and reopen Movway.",
+      hint: "Android reports no network connection. Reconnect it to Wi-Fi, then try again.",
     };
   }
 
@@ -55,7 +56,7 @@ export function describeFault(error: unknown): Fault {
     return {
       cause: "TMDB is rate limiting this key",
       detail: message,
-      hint: "Too many requests from this key. Wait a minute, then reopen Movway.",
+      hint: "Too many requests from this key. Wait a minute, then try again.",
     };
   }
   if (status) {
@@ -69,6 +70,6 @@ export function describeFault(error: unknown): Fault {
   return {
     cause: "Could not load from TMDB",
     detail: message,
-    hint: "An unexpected error. The detail line above is the raw message.",
+    hint: "Something unexpected went wrong. The line below is what the app was told.",
   };
 }

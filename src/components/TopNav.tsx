@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Bookmark, Clapperboard, Home, Search, Settings, Sparkles, Tv } from "lucide-react";
 import { registerBackInterceptor } from "@/lib/backHandler";
-import { focusFirstInMain } from "@/lib/tv";
+import { focusPage, isTvDevice } from "@/lib/tv";
+import { glideTarget } from "@/lib/tvGlide";
 
 const SECTIONS = [
   { label: "Home", path: "/", icon: Home },
@@ -43,47 +44,43 @@ function Wordmark() {
  */
 export default function TopNav() {
   const { pathname } = useLocation();
+  const tv = isTvDevice();
   const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const [focusWithin, setFocusWithin] = useState(false);
-  const lastPageFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
+    // On a TV, go by where the page is heading. Going by where it is would keep
+    // the bar over the arriving row's title until the scroll was nearly done.
+    const page = document.scrollingElement ?? document.documentElement;
+    const onScroll = () => setScrolled((tv ? glideTarget(page, "y") : window.scrollY) > 40);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [tv]);
 
   useEffect(() => {
     const sync = () => {
       const el = headerRef.current;
-      const active = document.activeElement as HTMLElement | null;
+      const active = document.activeElement;
       const inside = !!el && !!active && el.contains(active);
-      if (!inside && active && active !== document.body) lastPageFocus.current = active;
       // The bar is only ever entered from the top of a page, so show the
       // page's top with it rather than leaving the bar over the hero's text.
-      if (inside && window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
+      if (inside && !tv && window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
       setFocusWithin(inside);
     };
     document.addEventListener("focusin", sync);
     return () => document.removeEventListener("focusin", sync);
-  }, []);
+  }, [tv]);
 
   /** Back steps out of the bar to where the remote was, before it means anything else. */
   useEffect(() => {
     if (!focusWithin) return;
-    return registerBackInterceptor(() => {
-      const back = lastPageFocus.current;
-      if (back && document.contains(back)) {
-        back.focus();
-        if (document.activeElement === back) return true;
-      }
-      return focusFirstInMain();
-    });
+    return registerBackInterceptor(focusPage);
   }, [focusWithin]);
 
-  const showBack = pathname !== "/";
+  // A remote has a Back key of its own.
+  const showBack = pathname !== "/" && !tv;
 
   return (
     <>
@@ -91,6 +88,9 @@ export default function TopNav() {
         ref={headerRef}
         data-focus-zone="nav"
         data-focus-edge="top"
+        /* On a TV the bar leaves with the top of the page, so rows get the
+           whole screen, and is back the moment the remote climbs into it. */
+        data-away={tv && scrolled && !focusWithin ? "" : undefined}
         className={`tv-safe pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-4 px-4 pb-12 pt-4 transition-colors duration-300 md:px-12 md:pb-0 md:pt-6 ${
           // On a phone the wordmark has no pill behind it; once content
           // scrolls under it, fade the ground in so it stays legible.
@@ -107,16 +107,14 @@ export default function TopNav() {
               <ArrowLeft size={24} />
             </Link>
           )}
-          <Link to="/" aria-label="Movway home" className="rounded-md px-1">
+          <Link to="/" aria-label="Movway home" tabIndex={tv ? -1 : undefined} className="rounded-md px-1">
             <Wordmark />
           </Link>
-          {/* Populated by lib/tv.ts with the last key the remote sent.
-              Blank means the WebView never delivered one. */}
-          <span id="tv-key-readout" className="text-[10px] text-white/40" aria-hidden />
         </div>
 
         <nav
           aria-label="Main"
+          data-tv-row="menu"
           className={`glass pointer-events-auto hidden items-center gap-1 rounded-full p-1.5 transition-colors duration-300 md:flex ${
             scrolled ? "!bg-[rgb(14_14_16/0.72)]" : ""
           }`}

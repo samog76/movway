@@ -4,9 +4,13 @@ import { App as CapacitorApp } from "@capacitor/app";
 import App from "./App.tsx";
 import { initTvSupport } from "./lib/tv";
 import { isRouterBackHandlerReady } from "./lib/backHandler";
+import { resumeRecording } from "./lib/tvPlayer";
 import "./index.css";
 
+if (import.meta.env.VITE_NATIVE) void import("@fontsource-variable/inter/wght.css");
+
 initTvSupport();
+void resumeRecording();
 
 /**
  * Back has to mean something from the first frame. The native callback is

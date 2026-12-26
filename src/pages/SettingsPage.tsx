@@ -11,6 +11,7 @@ import {
 } from "@/lib/omss";
 import { describeFault } from "@/lib/faults";
 import UpdatePanel from "@/components/UpdatePanel";
+import { isTvDevice } from "@/lib/tv";
 
 type Check =
   | { state: "idle" }
@@ -126,6 +127,14 @@ export default function SettingsPage() {
           personal use only.
         </p>
       </section>
+
+      {/* Written to by lib/tv.ts. A remote that seems dead can be told from one
+          that sends keys the app does not know. */}
+      {isTvDevice() && (
+        <p className="text-sm text-white/45">
+          Last remote key: <span id="tv-key-readout">none yet</span>
+        </p>
+      )}
     </div>
   );
 }

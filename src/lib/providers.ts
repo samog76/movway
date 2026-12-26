@@ -37,6 +37,8 @@ export interface VideoProvider {
   supportsSubtitles: boolean;
   /** Whether the embed URL takes a start offset, which is how seeking works. */
   supportsStartAt: boolean;
+  /** What that offset is called in the URL, when it is not `startAt`. */
+  startParam?: string;
   /**
    * Whether the source can be asked to draw no chrome of its own, leaving
    * Movway's controls the only ones on screen. Everywhere else we dim our
@@ -310,6 +312,7 @@ const ALL_PROVIDERS: VideoProvider[] = [
     name: "VidAPI",
     supportsSubtitles: true,
     supportsStartAt: true,
+    startParam: "resumeAt",
     hidesOwnControls: true,
     origin: "https://vaplayer.ru",
     buildMovieUrl: (id, opts = {}) => vidapiUrl(`https://vaplayer.ru/embed/movie/${id}`, opts),

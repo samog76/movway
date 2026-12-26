@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page's own background, so nothing flashes before it has drawn. -->
+    <color name="app_background">#04120B</color>
+    <color name="player_panel">#0C1611</color>
+</resources>

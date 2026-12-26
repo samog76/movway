@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   appId: "app.movway.tv",
   appName: "Movway",
   webDir: "dist",
+  // What shows before the page has drawn: the app's own dark green, not white.
+  backgroundColor: "#04120B",
   android: {
     // lib/tv.ts looks for this marker to switch on the 10-foot UI.
     appendUserAgent: "MovwayTV",

@@ -29,12 +29,14 @@
         android:isGame="false"
         android:theme="@style/AppTheme">
 
+        <!-- singleTop, not Capacitor's singleTask: opening the app again from the
+             TV's home screen must return to a paused film, not close it. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|layoutDirection|touchscreen|colorMode"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:banner="@drawable/tv_banner"
             android:exported="true">
@@ -52,6 +54,24 @@
             </intent-filter>
 
         </activity>
+
+        <!-- The film, full screen, under Android TV's own controls. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:theme="@style/AppTheme.Player"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|layoutDirection|touchscreen|colorMode"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:exported="false" />
+
+        <!-- Movway has just replaced itself. -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -73,4 +93,7 @@
          viewer still grants this per-app in system settings, and Android still
          shows its own installer before anything is replaced. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- From Android 12, an app that installed itself once may update itself
+         without asking each time. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 </manifest>

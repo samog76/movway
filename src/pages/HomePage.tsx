@@ -10,7 +10,7 @@ import {
   getUpcoming,
   Movie,
 } from "@/lib/tmdb";
-import { getContinueWatching, removeWatchEntry, WatchEntry } from "@/lib/continueWatching";
+import { getContinueWatching, removeWatchEntry, watchedShare, WatchEntry } from "@/lib/continueWatching";
 import { useMyList } from "@/hooks/useMyList";
 import HeroSection, { HeroSkeleton } from "@/components/HeroSection";
 import ContentRow, { ROW_INSET, RowSkeleton } from "@/components/ContentRow";
@@ -72,7 +72,7 @@ export default function HomePage() {
     <div className="pb-6">
       {trending.isError ? (
         <div className={`tv-safe pt-[var(--nav-h)] ${ROW_INSET}`}>
-          <FaultReport title="Could not load featured titles" error={trending.error} />
+          <FaultReport title="Movway couldn't load" error={trending.error} />
         </div>
       ) : featured.length ? (
         <HeroSection items={featured} />
@@ -99,17 +99,18 @@ export default function HomePage() {
               showDelete
               onDelete={(item) => handleDeleteContinueWatching(item as WatchEntry)}
               badgeFor={episodeBadge}
+              progressFor={(item) => watchedShare(item as WatchEntry)}
             />
           )}
 
           {myList.length > 0 && <ContentRow title="My List" items={myList} viewAll="/list" />}
 
-          {trendingMovies.isError && (
+          {trendingMovies.isError && !trending.isError && (
             <div className={`tv-safe ${ROW_INSET}`}>
               <FaultReport title="Trending movies" error={trendingMovies.error} compact />
             </div>
           )}
-          {trendingTV.isError && (
+          {trendingTV.isError && !trending.isError && (
             <div className={`tv-safe ${ROW_INSET}`}>
               <FaultReport title="Trending series" error={trendingTV.error} compact />
             </div>
