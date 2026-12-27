@@ -3,7 +3,7 @@
 Everything a fresh session needs to pick this up: what the app is, what was built,
 what was proven impossible and why, and the one task waiting at the front of the queue.
 
-**State:** v2.0.1 · versionCode 23 · 230 web tests and 18 Android tests passing
+**State:** v2.0.2 · versionCode 24 · 229 web tests and 19 Android tests passing
 
 ---
 
@@ -111,16 +111,27 @@ work through a `MediaSession`.
   anyone's stream. `res/raw/player_bridge.js` works every frame: it finds the
   page's own `<video>`, makes it fill the screen, reports its position and
   subtitles, and does what the remote asks: play, pause, seek, tracks.
-- **There are two ways into the frames** (`FrameLink`), because 2.0.0 had one and
-  its controls were dead on the owner's TV. WebView 101 and later put the bridge
-  in every frame themselves. A TV with an older one (Android TV 11 ships 90) gets
-  the bridge in Movway's own page, which works the frames inside it
-  (`player_finder.js`). That is allowed because Movway's page is given the
-  source's own address, or, for a source whose film is in another site's page
-  (`nestsPlayer` in `providers.ts`) or that has moved, an address inside the app
-  with the WebView's file access setting. Settings shows the TV's WebView
-  version. To test the old way on a new WebView, make `FrameLink.attach` always
-  return `Old`.
+- **There are three ways into the frames** (`FrameLink.Way`), and which one is
+  used depends on the TV's WebView. Settings shows its version.
+  1. *Every frame.* The WebView puts the bridge in each frame itself. This is
+     the one that works whatever a source does. androidx only sees it from
+     WebView 101, where the feature is called `DOCUMENT_START_SCRIPT:1`. WebView
+     91 to 100 have it as `DOCUMENT_START_SCRIPT`, and 85 to 90 with `:dev` on
+     the end, so `FrameLink` reads the WebView's own list and calls it directly.
+     2.0.1 did not. On the owner's TV VidSrc then had controls and VidZee and
+     VidCore had none. On WebView 91 VidCore's half of that was reproduced;
+     VidZee's (its move to `vaplayer.ru`, below) and the TV's own WebView
+     version are inferred.
+  2. *Local page.* The bridge runs in Movway's own page, at an address inside
+     the app, which a WebView setting lets into anything it frames
+     (`player_finder.js`). VidZee refuses to be framed by it: its rule is
+     `frame-ancestors *`, and `*` does not cover `file:`.
+  3. *Same address.* Movway's page is given the source's own address. It cannot
+     follow VidZee to `vaplayer.ru`, its fallback, and VidCore shuts it out by
+     setting `document.domain`.
+
+  `WebStage` moves on to the next way when a page has loaded and the bridge has
+  not been heard from it for 3 s. WebView 101 and later only ever use the first.
 - **Do not fetch the source's pages in the app to write a script in.** It was
   tried: VidSrc answers with a Cloudflare check, and a script tag left in the
   page breaks VidZee's React.
@@ -150,13 +161,16 @@ work through a `MediaSession`.
   screen, an installer's "Open" button and a file manager start the app with
   different intents, and Android answers with a second copy over a paused film.
 
-Seen playing on an emulator, both ways in: VidZee, VidCore, and test pages
-covering autoplay, a page that needs a click, a film inside another site's page,
-a source that has moved, a page that never starts, subtitles, next episode, media
-keys, Home and back. VidSrc opens and is reached, but its picture was not seen:
-the emulator's processor gets one byte of the sound's header wrong (`ff` for
-`10`), which a real Chromium 90 does not. Not seen: any real television, and
-Android with a real WebView 90 (its page half was run in desktop Chromium 90).
+Seen playing on emulators with a real WebView 91 (Android 12, *every frame* under
+its earlier name) and a real WebView 83 (Android 11, *local page* and *same
+address*): test pages that cut themselves off with `document.domain`, swap to
+another site's player halfway, or refuse a local page. On 91 also VidZee and
+VidCore, with every key. An earlier build covered autoplay, a page that needs a
+click, a source that has moved, a page that never starts, subtitles, next
+episode, media keys, Home and back. VidSrc opens and is reached, but its picture
+was not seen: the emulator's processor gets one byte of the sound's header wrong
+(`ff` for `10`), which a real Chromium 90 does not. VidSrc's controls do work on
+the owner's TV. Not seen: 2.0.2 on any real television.
 
 ## 4. The one task outstanding
 
@@ -590,7 +604,7 @@ in `download-site/index.html`.
 ```bash
 # checks — all must pass before shipping
 npm run typecheck     # tsc -b; plain `npx tsc --noEmit` checks NOTHING here
-npm run test          # 219 tests
+npm run test          # 229 tests
 npm run lint
 npm run build
 

@@ -27,8 +27,6 @@ final class PlayRequest {
         final boolean auto;
         /** Whether its page waits for a click before it does anything. */
         final boolean needsClick;
-        /** Whether the film is not in its own page but in another site's, framed by it. */
-        final boolean nested;
 
         Source(JSONObject o) {
             id = o.optString("id");
@@ -38,7 +36,6 @@ final class PlayRequest {
             sandbox = o.optString("sandbox");
             auto = o.optBoolean("auto", true);
             needsClick = o.optBoolean("needsClick", false);
-            nested = o.optBoolean("nested", false);
         }
 
         String urlFrom(long positionMs) {

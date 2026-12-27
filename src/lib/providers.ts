@@ -67,11 +67,6 @@ export interface VideoProvider {
    * attempt to take over the tab, whatever the player's ad scripts try.
    */
   sandbox?: string;
-  /**
-   * The film is not in this site's own page but in another site's, framed by
-   * it. The TV app then has to look further in for it on an older WebView.
-   */
-  nestsPlayer?: boolean;
   /** Origin its telemetry arrives from, for filtering `message` events. */
   origin: string;
   buildMovieUrl: (tmdbId: number, opts?: ProviderBuildOptions) => string;
@@ -232,7 +227,6 @@ const ALL_PROVIDERS: VideoProvider[] = [
     supportsSubtitles: false,
     supportsStartAt: false,
     reportsPlayback: false,
-    nestsPlayer: true,
     origin: "https://vidsrc.mov",
     buildMovieUrl: (id) => vidsrcMovUrl(`movie/${id}`),
     buildTVUrl: (id, season, episode) => vidsrcMovUrl(`tv/${id}/${season}/${episode}`),

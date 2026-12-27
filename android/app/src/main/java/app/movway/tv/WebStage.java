@@ -29,6 +29,7 @@ import com.getcapacitor.JSObject;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -54,7 +55,8 @@ final class WebStage {
     }
 
     private static final String TAG = "MovwayPlayer";
-    /** How long a source's page has to answer once it has loaded, before it is approached the wider way. */
+
+    /** How long a source's page has to answer once it has loaded, before it is approached another way. */
     private static final long ANSWER_MS = 3000;
 
     private final Context context;
@@ -67,10 +69,12 @@ final class WebStage {
     @Nullable private Object film;
     /** The script works the source's page, whether or not that has a film yet. */
     private boolean reached;
-    @Nullable private PlayRequest.Source source;
     private long filmLength;
     private long filmHeardAt;
 
+    /** The ways into this source's page not yet tried. */
+    private final List<FrameLink.Way> ways = new ArrayList<>();
+    @Nullable private PlayRequest.Source source;
     private long startAtMs;
     private List<String> languages = Collections.emptyList();
     private boolean cover = true;
@@ -82,28 +86,30 @@ final class WebStage {
     }
 
     void load(PlayRequest.Source source, long positionMs, List<String> languages) {
-        this.languages = languages;
-        this.cover = true;
-        open(source, positionMs, source.nested);
-    }
-
-    private void open(PlayRequest.Source source, long positionMs, boolean wide) {
-        close();
         this.source = source;
         this.startAtMs = positionMs;
+        this.languages = languages;
+        this.cover = true;
+        ways.clear();
+        ways.addAll(FrameLink.ways());
+        open();
+    }
+
+    private void open() {
+        close();
         web = create();
         holder.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         String sandbox = source.sandbox.isEmpty() ? "" : " sandbox=\"" + TextUtils.htmlEncode(source.sandbox) + "\"";
         String script = link.homeScript();
-        web.loadDataWithBaseURL(link.home(source.url, wide),
+        web.loadDataWithBaseURL(link.home(),
                 "<!doctype html><meta name=viewport content=\"width=device-width\">"
                         + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
                         + "iframe{border:0;width:100%;height:100%;display:block}</style>"
                         + (script.isEmpty() ? "" : "<script>" + script + "</script>")
                         + "<iframe" + sandbox
                         + " allow=\"autoplay; encrypted-media; fullscreen; picture-in-picture\" allowfullscreen"
-                        + " referrerpolicy=\"origin\" src=\"" + TextUtils.htmlEncode(source.urlFrom(positionMs)) + "\"></iframe>",
+                        + " referrerpolicy=\"origin\" src=\"" + TextUtils.htmlEncode(source.urlFrom(startAtMs)) + "\"></iframe>",
                 "text/html", "utf-8", null);
     }
 
@@ -230,7 +236,7 @@ final class WebStage {
         // Kept apart from the field: a page just closed may have reports still on
         // their way. Taken for the new page's, they would start the next episode
         // where the last one was, or call it finished before it began.
-        link = FrameLink.attach(view, (frame, text) -> {
+        link = FrameLink.attach(view, ways.remove(0), source.url, (frame, text) -> {
             if (view == web) onMessage(frame, text);
         });
         view.setWebViewClient(new Client());
@@ -276,16 +282,10 @@ final class WebStage {
     }
 
     private final class Client extends WebViewClient {
-        /**
-         * An old WebView reaches a source under the address it was given. One
-         * that has moved to another answers from there, and is out of reach.
-         */
         @Override
         public void onPageFinished(WebView view, String url) {
             holder.postDelayed(() -> {
-                if (view != web || reached || source == null || link == null || !link.canGoWider()) return;
-                Log.i(TAG, source.name + " is not where it was; reaching it the wider way");
-                open(source, startAtMs, true);
+                if (view == web && !reached && !ways.isEmpty()) open();
             }, ANSWER_MS);
         }
 
