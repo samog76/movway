@@ -1,4 +1,4 @@
-import { glideTo } from "./tvGlide";
+import { glideTo, type Pace } from "./tvGlide";
 
 /**
  * Where the remote goes next, and where the screen settles around it.
@@ -17,7 +17,8 @@ import { glideTo } from "./tvGlide";
  *   • An edge is a wall while a key is held. Leaving a row for the menu takes
  *     a press of its own, so holding Up can never overshoot into it.
  *
- * Markup says what is what: `data-tv-row="name"` on a horizontal scroller,
+ * Markup says what is what: `data-tv-row="name"` on a horizontal scroller, with
+ * a <TvSlide> around its cards if they can run past the edge,
  * `data-tv-grid="name"` on a wall of cards, `data-tv-pin="top" | "section"` on
  * a block that decides where the page rests, `data-focus-zone` with
  * `data-focus-edge="top"` on the menu bar, `data-focus-trap` on a dialog.
@@ -340,28 +341,53 @@ const ROW_TOP = 0.06;
 /** A wall's chosen line rests here, leaving the line above it half in view. */
 const GRID_TOP = 0.16;
 
+const SLIDE_SELECTOR = "[data-tv-slide]";
+
+/** The boxes to slide around `el`, from the inside out. */
+function boxesAround(el: Element | null | undefined): HTMLElement[] {
+  const boxes: HTMLElement[] = [];
+  for (let at = el?.closest<HTMLElement>(SLIDE_SELECTOR); at?.matches(SLIDE_SELECTOR); at = at.parentElement) boxes.push(at);
+  return boxes;
+}
+
 /** The direct child of `group` holding `el`: a card's slot, untouched by the card's own zoom. */
-function slotOf(group: HTMLElement, el: HTMLElement): HTMLElement {
+function slotOf(group: Element, el: HTMLElement): HTMLElement {
   let slot = el;
   while (slot.parentElement && slot.parentElement !== group) slot = slot.parentElement;
   return slot;
 }
 
 /**
- * Scroll offset that puts a card in the second slot. `before` is the slot
- * ahead of it; the first card has none and rests at the start.
+ * Scroll offset that puts a card in the second slot, by bringing the one ahead
+ * of it to where the row's first card starts out. The first has none ahead.
  */
-export function rowOffset(slotLeft: number, beforeLeft: number | null, inset: number): number {
-  return (beforeLeft ?? slotLeft) - inset;
+export function rowOffset(firstLeft: number, beforeLeft: number | null): number {
+  return beforeLeft === null ? 0 : beforeLeft - firstLeft;
 }
 
-function settleRow(el: HTMLElement, instant: boolean) {
+function settleRow(el: HTMLElement, pace: Pace) {
   const row = el.closest<HTMLElement>("[data-tv-row]");
-  if (!row || row.scrollWidth <= row.clientWidth) return;
-  const slot = slotOf(row, el);
-  const before = slot.previousElementSibling as HTMLElement | null;
-  const inset = parseFloat(getComputedStyle(row).paddingLeft) || 0;
-  glideTo(row, "x", rowOffset(slot.offsetLeft, before ? before.offsetLeft : null, inset), instant);
+  const boxes = row ? boxesAround(el) : [];
+  if (!row || !boxes[0] || !row.contains(boxes[0])) return;
+  const [cards] = boxes;
+  const before = slotOf(cards, el).previousElementSibling as HTMLElement | null;
+  const first = cards.firstElementChild as HTMLElement;
+  const last = cards.lastElementChild as HTMLElement;
+  // The row's own idea of its width takes in cards still on their way.
+  const inset = boxes[boxes.length - 1].offsetLeft;
+  const end = last.offsetLeft + last.offsetWidth - first.offsetLeft + 2 * inset - row.clientWidth;
+  const goal = rowOffset(first.offsetLeft, before && before.offsetLeft);
+  glideTo(row, boxes, "x", Math.max(0, Math.min(goal, end)), pace);
+}
+
+/**
+ * How far down the page an element belongs. Added up from the layout, because
+ * where it is on screen includes a movement the page has yet to finish.
+ */
+function topOf(el: HTMLElement): number {
+  let top = 0;
+  for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) top += at.offsetTop;
+  return top;
 }
 
 /** Where the page should rest for this control, or null to leave it alone. */
@@ -372,7 +398,7 @@ function pageOffset(el: HTMLElement, page: Element): number | null {
   const pin = el.closest<HTMLElement>("[data-tv-pin]");
   if (pin?.dataset.tvPin === "top") return 0;
   if (pin?.dataset.tvPin === "section") {
-    return pin.getBoundingClientRect().top + page.scrollTop - height * ROW_TOP;
+    return topOf(pin) - height * ROW_TOP;
   }
 
   const grid = el.closest<HTMLElement>("[data-tv-grid]");
@@ -381,18 +407,25 @@ function pageOffset(el: HTMLElement, page: Element): number | null {
     const first = grid.firstElementChild as HTMLElement | null;
     // The first line shows the page's heading with it.
     if (first && slot.offsetTop <= first.offsetTop) return 0;
-    return slot.getBoundingClientRect().top + page.scrollTop - height * GRID_TOP;
+    return topOf(slot) - height * GRID_TOP;
   }
 
   // Anything else moves the page only when it is near an edge.
-  const rect = el.getBoundingClientRect();
-  const top = rect.top + page.scrollTop;
-  if (rect.top < height * 0.18 || rect.height > height * 0.6) {
+  const top = topOf(el);
+  const onScreen = top - page.scrollTop;
+  if (onScreen < height * 0.18 || el.offsetHeight > height * 0.6) {
     const goal = top - height * 0.25;
     return goal < height * 0.25 ? 0 : goal;
   }
-  if (rect.bottom > height * 0.85) return top + rect.height - height * 0.75;
+  if (onScreen + el.offsetHeight > height * 0.85) return top + el.offsetHeight - height * 0.75;
   return null;
+}
+
+/** Scroll the page, all but the menu bar, as far as it goes. */
+function movePage(page: Element, goal: number, pace: Pace) {
+  const content = document.querySelector<HTMLElement>('[data-focus-zone="main"]');
+  const end = (content?.offsetHeight ?? page.scrollHeight) - window.innerHeight;
+  glideTo(page, boxesAround(content), "y", Math.max(0, Math.min(goal, end)), pace);
 }
 
 /**
@@ -402,17 +435,16 @@ function pageOffset(el: HTMLElement, page: Element): number | null {
 export function readOn(active: HTMLElement, dir: Direction): boolean {
   if (dir !== "down" || trap() || groupOf(active) || barOf(active) || active.closest("[data-tv-pin]")) return false;
   const page = document.scrollingElement ?? document.documentElement;
-  const left = page.scrollHeight - window.innerHeight - page.scrollTop;
-  if (left < 4) return false;
-  glideTo(page, "y", page.scrollTop + Math.min(left, window.innerHeight * 0.4), false);
-  return true;
+  const start = page.scrollTop;
+  movePage(page, start + window.innerHeight * 0.4, "settle");
+  return page.scrollTop - start >= 4;
 }
 
 /** Highlight a control and bring the screen to it. */
-export function reveal(el: HTMLElement, instant = false): void {
+export function reveal(el: HTMLElement, pace: Pace = "settle"): void {
   el.focus({ preventScroll: true });
   remember(el);
-  settleRow(el, instant);
+  settleRow(el, pace);
 
   if (el.closest("[data-focus-trap]")) {
     el.scrollIntoView?.({ block: "nearest" });
@@ -420,5 +452,6 @@ export function reveal(el: HTMLElement, instant = false): void {
   }
   const page = document.scrollingElement ?? document.documentElement;
   const offset = pageOffset(el, page);
-  if (offset !== null) glideTo(page, "y", offset, instant);
+  // Down the page every row is a place to look at, so even a held key settles on each.
+  if (offset !== null) movePage(page, offset, pace === "instant" ? pace : "settle");
 }

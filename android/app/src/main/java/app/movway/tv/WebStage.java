@@ -23,30 +23,23 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import androidx.annotation.Nullable;
-import androidx.webkit.JavaScriptReplyProxy;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.JSObject;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Shows one source's page and works the video inside it.
  *
- * The page is framed exactly as the website frames it: same address, same
- * referrer, same sandbox. A script added to every frame (player_bridge.js)
- * finds the video and answers to the controls. Pop-ups and attempts to take
- * the page elsewhere are refused, as they are in the rest of the app.
+ * The page is framed as the website frames it: same address, same sandbox. A
+ * script {@link FrameLink} connects to every frame (player_bridge.js) finds the
+ * video and answers to the controls. Pop-ups and attempts to take the page
+ * elsewhere are refused, as they are in the rest of the app.
  */
 final class WebStage {
     interface Listener {
@@ -61,17 +54,20 @@ final class WebStage {
     }
 
     private static final String TAG = "MovwayPlayer";
-    /** The app's own origin, which is what the sources see themselves framed by. */
-    private static final String HOME = "https://localhost/";
-    private static final Set<String> ANYWHERE = Collections.singleton("*");
+    /** How long a source's page has to answer once it has loaded, before it is approached the wider way. */
+    private static final long ANSWER_MS = 3000;
 
     private final Context context;
     private final FrameLayout holder;
     private final Listener listener;
 
     @Nullable private WebView web;
-    /** The way back to whichever frame has the film. */
-    @Nullable private JavaScriptReplyProxy film;
+    @Nullable private FrameLink link;
+    /** Whichever frame has the film, for {@link FrameLink#send}. */
+    @Nullable private Object film;
+    /** The script works the source's page, whether or not that has a film yet. */
+    private boolean reached;
+    @Nullable private PlayRequest.Source source;
     private long filmLength;
     private long filmHeardAt;
 
@@ -85,25 +81,26 @@ final class WebStage {
         this.listener = listener;
     }
 
-    /** Whether this WebView is new enough for the controls to reach the video. */
-    static boolean canControl() {
-        return WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
-    }
-
     void load(PlayRequest.Source source, long positionMs, List<String> languages) {
-        close();
-        this.startAtMs = positionMs;
         this.languages = languages;
         this.cover = true;
+        open(source, positionMs, source.nested);
+    }
+
+    private void open(PlayRequest.Source source, long positionMs, boolean wide) {
+        close();
+        this.source = source;
+        this.startAtMs = positionMs;
         web = create();
         holder.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         String sandbox = source.sandbox.isEmpty() ? "" : " sandbox=\"" + TextUtils.htmlEncode(source.sandbox) + "\"";
-        web.loadDataWithBaseURL(HOME,
+        String script = link.homeScript();
+        web.loadDataWithBaseURL(link.home(source.url, wide),
                 "<!doctype html><meta name=viewport content=\"width=device-width\">"
                         + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
                         + "iframe{border:0;width:100%;height:100%;display:block}</style>"
+                        + (script.isEmpty() ? "" : "<script>" + script + "</script>")
                         + "<iframe" + sandbox
                         + " allow=\"autoplay; encrypted-media; fullscreen; picture-in-picture\" allowfullscreen"
                         + " referrerpolicy=\"origin\" src=\"" + TextUtils.htmlEncode(source.urlFrom(positionMs)) + "\"></iframe>",
@@ -113,6 +110,8 @@ final class WebStage {
     void close() {
         film = null;
         filmLength = 0;
+        reached = false;
+        link = null;
         if (web == null) return;
         WebView old = web;
         web = null;
@@ -127,6 +126,11 @@ final class WebStage {
 
     void onResume() {
         if (web != null) web.onResume();
+    }
+
+    /** Whether the controls have found their way into the source's page. */
+    boolean hasReachedPage() {
+        return reached;
     }
 
     // ── Asking the page for things ───────────────────────────────────────────
@@ -160,7 +164,7 @@ final class WebStage {
     }
 
     private void send(JSObject message) {
-        if (film != null) film.postMessage(message.toString());
+        if (film != null && link != null) link.send(film, message.toString());
     }
 
     // ── The pointer, for pages that expect a mouse ───────────────────────────
@@ -218,31 +222,23 @@ final class WebStage {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        // On, so that a new window arrives at onCreateWindow and can be refused;
-        // off, the WebView would open it in place of the film.
+        // On, so that a new window arrives at onCreateWindow; off, the WebView
+        // would open it in place of the film.
         settings.setSupportMultipleWindows(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
 
+        // Kept apart from the field: a page just closed may have reports still on
+        // their way. Taken for the new page's, they would start the next episode
+        // where the last one was, or call it finished before it began.
+        link = FrameLink.attach(view, (frame, text) -> {
+            if (view == web) onMessage(frame, text);
+        });
         view.setWebViewClient(new Client());
         view.setWebChromeClient(new Chrome());
-
-        if (canControl()) {
-            WebViewCompat.addWebMessageListener(view, "MovwayTv", ANYWHERE,
-                    (v, message, origin, mainFrame, reply) -> {
-                        // A page just closed may have reports still on their way. Taken
-                        // for the new page's, they would start the next episode where
-                        // the last one was, or call it finished before it began.
-                        if (v == web) onMessage(message.getData(), reply);
-                    });
-            WebViewCompat.addDocumentStartJavaScript(view, script(context), ANYWHERE);
-        } else {
-            Log.w(TAG, "This WebView is too old for Movway's controls to reach the film");
-        }
         return view;
     }
 
-    private void onMessage(@Nullable String text, JavaScriptReplyProxy from) {
-        if (text == null) return;
+    private void onMessage(Object from, String text) {
         JSONObject message;
         try {
             message = new JSONObject(text);
@@ -251,7 +247,8 @@ final class WebStage {
         }
         switch (message.optString("t")) {
             case "hello":
-                from.postMessage(command("setup")
+                if (!message.optBoolean("outer")) reached = true;
+                if (link != null) link.send(from, command("setup")
                         .put("startAt", startAtMs / 1000)
                         .put("languages", PlayRequest.toArray(languages))
                         .put("cover", cover)
@@ -262,7 +259,7 @@ final class WebStage {
                 long now = SystemClock.elapsedRealtime();
                 // Any frame may hold a video. The film is the longest; the rest
                 // are adverts and previews, unless the film has gone quiet.
-                if (from != film && film != null && now - filmHeardAt < 6000 && state.durationMs <= filmLength) return;
+                if (!from.equals(film) && film != null && now - filmHeardAt < 6000 && state.durationMs <= filmLength) return;
                 film = from;
                 filmLength = state.durationMs;
                 filmHeardAt = now;
@@ -270,7 +267,7 @@ final class WebStage {
                 listener.onFilm(state);
                 break;
             case "gone":
-                if (from != film) return;
+                if (!from.equals(film)) return;
                 film = null;
                 listener.onFilmGone();
                 break;
@@ -278,23 +275,20 @@ final class WebStage {
         }
     }
 
-    @Nullable private static String script;
-
-    private static String script(Context context) {
-        if (script != null) return script;
-        try (InputStream in = context.getResources().openRawResource(R.raw.player_bridge);
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[4096];
-            int read;
-            while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
-            script = out.toString("UTF-8");
-        } catch (IOException e) {
-            throw new IllegalStateException(e); // it is inside the APK
-        }
-        return script;
-    }
-
     private final class Client extends WebViewClient {
+        /**
+         * An old WebView reaches a source under the address it was given. One
+         * that has moved to another answers from there, and is out of reach.
+         */
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            holder.postDelayed(() -> {
+                if (view != web || reached || source == null || link == null || !link.canGoWider()) return;
+                Log.i(TAG, source.name + " is not where it was; reaching it the wider way");
+                open(source, startAtMs, true);
+            }, ANSWER_MS);
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri to = request.getUrl();
@@ -317,11 +311,22 @@ final class WebStage {
         }
     }
 
-    private static final class Chrome extends WebChromeClient {
+    private final class Chrome extends WebChromeClient {
+        /**
+         * An advert that is told its window was refused tries again on the next
+         * press, and the next, so that OK never gets to the play button behind
+         * it. It is given a window instead: one that can load nothing, is not on
+         * the screen, and is gone in a moment.
+         */
         @Override
         public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-            Log.i(TAG, "Refused a new window");
-            return false;
+            Log.i(TAG, "Gave a new window nowhere to go");
+            WebView nowhere = new WebView(context);
+            nowhere.getSettings().setBlockNetworkLoads(true);
+            ((WebView.WebViewTransport) resultMsg.obj).setWebView(nowhere);
+            resultMsg.sendToTarget();
+            holder.postDelayed(nowhere::destroy, 1000);
+            return true;
         }
 
         @Override

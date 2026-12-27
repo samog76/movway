@@ -89,9 +89,9 @@ describe("rows", () => {
   });
 
   it("parks the chosen card in the second slot, and the first at the start", () => {
-    expect(rowOffset(48, null, 48)).toBe(0);
-    expect(rowOffset(194, 48, 48)).toBe(0);
-    expect(rowOffset(340, 194, 48)).toBe(146);
+    expect(rowOffset(48, null)).toBe(0);
+    expect(rowOffset(48, 48)).toBe(0); // the second card already is in the second slot
+    expect(rowOffset(48, 194)).toBe(146);
   });
 });
 

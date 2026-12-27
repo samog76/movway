@@ -39,6 +39,9 @@ const DIRECTIONS: Record<PermissionScreen, string> = {
     "In Settings, open Apps, then Security & restrictions, then Unknown sources. Turn on Movway and press Back.",
 };
 
+/** The TV's own browser engine. How the player reaches a source's video depends on its age. */
+const webView = isNative() ? navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] : undefined;
+
 /**
  * Updating from inside the app.
  *
@@ -137,6 +140,7 @@ export default function UpdatePanel() {
         <p className="text-sm tabular-nums text-white/60">
           Version {installed.version}
           {installed.versionCode > 0 && ` (${installed.versionCode})`}
+          {webView && ` · WebView ${webView}`}
         </p>
       </div>
 

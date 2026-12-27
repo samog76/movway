@@ -3,7 +3,7 @@
 Everything a fresh session needs to pick this up: what the app is, what was built,
 what was proven impossible and why, and the one task waiting at the front of the queue.
 
-**State:** v2.0.0 · versionCode 22 · 219 web tests and 14 Android tests passing
+**State:** v2.0.1 · versionCode 23 · 230 web tests and 18 Android tests passing
 
 ---
 
@@ -108,9 +108,27 @@ work through a `MediaSession`.
 
 - **The source is still the source's page**, framed as the website frames it, in
   a second WebView (`WebStage`). Movway does not extract, proxy or re-serve
-  anyone's stream. `res/raw/player_bridge.js` runs in every frame, finds the
+  anyone's stream. `res/raw/player_bridge.js` works every frame: it finds the
   page's own `<video>`, makes it fill the screen, reports its position and
   subtitles, and does what the remote asks: play, pause, seek, tracks.
+- **There are two ways into the frames** (`FrameLink`), because 2.0.0 had one and
+  its controls were dead on the owner's TV. WebView 101 and later put the bridge
+  in every frame themselves. A TV with an older one (Android TV 11 ships 90) gets
+  the bridge in Movway's own page, which works the frames inside it
+  (`player_finder.js`). That is allowed because Movway's page is given the
+  source's own address, or, for a source whose film is in another site's page
+  (`nestsPlayer` in `providers.ts`) or that has moved, an address inside the app
+  with the WebView's file access setting. Settings shows the TV's WebView
+  version. To test the old way on a new WebView, make `FrameLink.attach` always
+  return `Old`.
+- **Do not fetch the source's pages in the app to write a script in.** It was
+  tried: VidSrc answers with a Cloudflare check, and a script tag left in the
+  page breaks VidZee's React.
+- **An advert's window is given nowhere to go, not refused.** Told that it was
+  refused, VidSrc's advert takes every following press of OK too, and the play
+  button never gets one.
+- **OK goes by what the film is meant to be doing**, not by whether it is moving:
+  one waiting for data is not moving, and OK then did nothing.
 - `PagePlayer` presents that `<video>` as a Media3 `Player`, so Leanback's
   controls and the `MediaSession` treat it like any other film. With a streaming
   backend set (§4), `DirectPlayer` plays the stream in ExoPlayer instead.
@@ -132,10 +150,13 @@ work through a `MediaSession`.
   screen, an installer's "Open" button and a file manager start the app with
   different intents, and Android answers with a second copy over a paused film.
 
-Seen playing on an emulator: VidZee, and test pages covering autoplay, a page
-that needs a click, a page that never starts, subtitles, end of episode, media
-keys, Home and back, and a killed page. Not seen: VidCore, which refuses the
-development network, and any real television.
+Seen playing on an emulator, both ways in: VidZee, VidCore, and test pages
+covering autoplay, a page that needs a click, a film inside another site's page,
+a source that has moved, a page that never starts, subtitles, next episode, media
+keys, Home and back. VidSrc opens and is reached, but its picture was not seen:
+the emulator's processor gets one byte of the sound's header wrong (`ff` for
+`10`), which a real Chromium 90 does not. Not seen: any real television, and
+Android with a real WebView 90 (its page half was run in desktop Chromium 90).
 
 ## 4. The one task outstanding
 
@@ -220,11 +241,12 @@ and resumed it, and no third-party host was contacted.
 |---|---|
 | `src/lib/tv.ts` | The remote's keys: Android key codes, held keys, OK and holding OK, where each screen's highlight starts. |
 | `src/lib/tvMove.ts` | Which control is one press away, and where the screen settles around it. |
-| `src/lib/tvGlide.ts` | The scrolling itself: chases a target instead of easing to it. |
+| `src/lib/tvGlide.ts`, `src/components/TvSlide.tsx` | The scrolling itself, and the boxes it moves. See §6. |
 | `src/pages/TvTitlePage.tsx`, `src/components/Tv*.tsx` | TV-only screens: a title, its pickers, the on-screen keyboard. |
 | `src/lib/tvPlayer.ts` | What the app hands to Android's player and what it hears back. |
 | `android/.../PlayerActivity.java` | The TV player's screen, and which key goes where. See §3b. |
 | `android/.../WebStage.java`, `res/raw/player_bridge.js` | The source's page, and the script that works its video. |
+| `android/.../FrameLink.java`, `res/raw/player_finder.js` | How that script reaches the page, on new and old WebViews. |
 | `android/.../ControlsFragment.java`, `PagePlayer.java` | Leanback's controls and the Media3 player they drive. |
 | `android/.../PopupGuardPlugin.java` | Refuses ad pop-ups and redirects inside the TV app's WebView. See §6d. |
 | `src/components/TopNav.tsx` | Glass navigation bar, the phone tab bar, and Back handling while the remote is in the bar. |
@@ -250,9 +272,23 @@ YouTube for TV, and ElephTV, which uses Android's Leanback grids.
 - **The highlight stays put and the row moves.** It rests in the second slot of a
   row, and the row's title at the same height on screen, so the eye never has to
   look for it. Each row remembers its card; a new row opens on its first.
-- **Scrolling chases a target** (`tvGlide.ts`): it leaves at once and settles
-  softly, about 0.2 s along a row and 0.35 s between rows. Browser smooth
-  scrolling eases in as well, so every press began with a pause.
+- **Scrolling leaves at once and settles softly** (`tvGlide.ts`), about 0.2 s
+  along a row and 0.35 s between rows. Browser smooth scrolling eases in as well,
+  so every press began with a pause.
+- **The graphics chip does the moving**, so a busy processor cannot make it
+  stutter. The scroll position jumps to where it is going, and an animation of
+  `transform` holds the content back by as much and lets it go. 2.0.0 moved the
+  scroll position itself, from script, for every picture.
+- **A movement under way is never touched.** The chip runs ahead of a slow
+  processor, so changing its animation jerks backwards. The next press moves
+  another box around the same content instead (`TvSlide`, three deep) and the
+  two add up. Held left or right goes at one speed, so the joins do not show.
+- **Because the page is inside a moving box**, `position: fixed` in it is fixed to
+  the page, not the screen. Anything over the whole screen goes in a portal to
+  `<body>` (`TvPicker`), and a position is read with `topOf`, not
+  `getBoundingClientRect`, which includes movement not yet finished.
+- **What was slow to draw is gone on the TV:** shadows and transitions in rows,
+  and original-size backdrops (now 1280 wide).
 - **A held key is paced** (`HELD_STEP`), 150 ms a card, because Android repeats
   twenty times a second. It stops at a row's end and never runs into the menu.
 - **The menu bar** is entered with Up from the top of a page, on the section you
@@ -489,6 +525,9 @@ app has none. `VITE_SOURCES` limits it to VidCore (screen guard), VidZee
 (sandboxed) and VidSrc, tried in that order. VidSrc is the only one that still
 opens ads on click. The other sources remain in `src/lib/providers.ts`: add an id
 to the list to bring one back.
+
+VidCore moved from `vidcore.io` to `vidcore.to`. Movway only listens to messages
+from the address a source is on, so progress and watch party need the new one.
 
 ## 7. Traps that cost real time
 

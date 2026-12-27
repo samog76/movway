@@ -56,9 +56,12 @@ export default function HeroSection({ items }: { items: Movie[] }) {
 
   useEffect(() => {
     if (held || count < 2) return;
-    const t = window.setTimeout(() => setIndex((i) => (i + 1) % count), ROTATE_MS);
-    return () => window.clearTimeout(t);
-  }, [index, held, count]);
+    const t = window.setInterval(() => {
+      // Changing a picture nobody can see would only make a TV stutter.
+      if (!tv || window.scrollY < 40) setIndex((i) => (i + 1) % count);
+    }, ROTATE_MS);
+    return () => window.clearInterval(t);
+  }, [index, held, count, tv]);
 
   const type = movie ? mediaTypeOf(movie) : "movie";
   const { data: logoPath } = useQuery({
@@ -90,7 +93,7 @@ export default function HeroSection({ items }: { items: Movie[] }) {
     >
       <img
         key={movie.id}
-        src={backdrop(movie.backdrop_path)}
+        src={backdrop(movie.backdrop_path, tv)}
         alt=""
         className="absolute inset-0 h-full w-full animate-hero-fade object-cover object-[center_25%]"
       />

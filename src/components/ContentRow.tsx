@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Movie, img, mediaTypeOf } from "@/lib/tmdb";
 import { isTvDevice } from "@/lib/tv";
+import TvSlide from "./TvSlide";
 
 interface Props {
   title: string;
@@ -177,31 +178,33 @@ export default function ContentRow({ title, items, viewAll, showDelete, onDelete
           data-tv-row={title}
           className={`tv-safe tv-rail scrollbar-hide flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 pt-1 touch-pan-x md:gap-4 md:scroll-px-12 lg:scroll-px-16 ${ROW_INSET}`}
         >
-          {items.map((item, i) => (
-            <div key={`${item.id}-${i}`} className="poster-slot w-[8.5rem] shrink-0 snap-start md:w-[12.5rem]">
-              <PosterCard
-                item={item}
-                showDelete={showDelete}
-                onDelete={onDelete}
-                badge={badgeFor?.(item)}
-                progress={progressFor?.(item)}
-                eager={near}
-              />
-            </div>
-          ))}
-          {/* With a remote, "View All" is the end of the row, where running out
-              of cards leads anyway, not a stop between one row and the next. */}
-          {tv && viewAll && (
-            <div className="poster-slot shrink-0">
-              <Link
-                to={viewAll}
-                className="flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-lg bg-card text-white/80 transition-transform duration-300 focus-visible:scale-[1.04] focus-visible:text-white"
-              >
-                <ArrowRight size={26} />
-                <span className="text-sm font-semibold">View all</span>
-              </Link>
-            </div>
-          )}
+          <TvSlide>
+            {items.map((item, i) => (
+              <div key={`${item.id}-${i}`} className="poster-slot w-[8.5rem] shrink-0 snap-start md:w-[12.5rem]">
+                <PosterCard
+                  item={item}
+                  showDelete={showDelete}
+                  onDelete={onDelete}
+                  badge={badgeFor?.(item)}
+                  progress={progressFor?.(item)}
+                  eager={near}
+                />
+              </div>
+            ))}
+            {/* With a remote, "View All" is the end of the row, where running out
+                of cards leads anyway, not a stop between one row and the next. */}
+            {tv && viewAll && (
+              <div className="poster-slot shrink-0">
+                <Link
+                  to={viewAll}
+                  className="flex aspect-[2/3] flex-col items-center justify-center gap-3 rounded-lg bg-card text-white/80 transition-transform duration-300 focus-visible:scale-[1.04] focus-visible:text-white"
+                >
+                  <ArrowRight size={26} />
+                  <span className="text-sm font-semibold">View all</span>
+                </Link>
+              </div>
+            )}
+          </TvSlide>
         </div>
 
         {/* Pointer affordance only. On a TV these would steal the D-pad

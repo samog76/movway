@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { registerBackInterceptor } from "@/lib/backHandler";
 
@@ -43,7 +44,8 @@ export default function TvPicker({
     };
   }, []);
 
-  return (
+  // On the body, because the page slides: inside it, "fixed" would mean fixed to the page.
+  return createPortal(
     <div className="fixed inset-0 z-[60] bg-black/60" onClick={onClose}>
       <div
         role="dialog"
@@ -74,6 +76,7 @@ export default function TvPicker({
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

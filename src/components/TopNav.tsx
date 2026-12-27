@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Bookmark, Clapperboard, Home, Search, Settings, Sparkles, Tv } from "lucide-react";
 import { registerBackInterceptor } from "@/lib/backHandler";
 import { focusPage, isTvDevice } from "@/lib/tv";
-import { glideTarget } from "@/lib/tvGlide";
 
 const SECTIONS = [
   { label: "Home", path: "/", icon: Home },
@@ -50,14 +49,11 @@ export default function TopNav() {
   const [focusWithin, setFocusWithin] = useState(false);
 
   useEffect(() => {
-    // On a TV, go by where the page is heading. Going by where it is would keep
-    // the bar over the arriving row's title until the scroll was nearly done.
-    const page = document.scrollingElement ?? document.documentElement;
-    const onScroll = () => setScrolled((tv ? glideTarget(page, "y") : window.scrollY) > 40);
+    const onScroll = () => setScrolled(window.scrollY > 40);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [tv]);
+  }, []);
 
   useEffect(() => {
     const sync = () => {

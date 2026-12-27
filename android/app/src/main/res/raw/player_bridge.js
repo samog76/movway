@@ -1,20 +1,19 @@
 /*
  * Lets Android's player controls work a source's own <video>.
  *
- * PlayerActivity adds this to every frame of the page it is showing, before
- * any of the page's own scripts. In whichever frame turns out to hold the
- * film, it reports where playback has got to and does what the remote asks:
- * play, pause, seek, subtitles. In all the others it finds nothing and stays
- * quiet. It changes no address, reads no stream and touches no request.
+ * FrameLink sees to it that this works every frame of the page being shown. In
+ * whichever frame turns out to hold the film, it reports where playback has got
+ * to and does what the remote asks: play, pause, seek, subtitles. In all the
+ * others it finds nothing and stays quiet. It changes no address, reads no
+ * stream and touches no request.
  *
- * `MovwayTv` is the channel Android injects beside it. Written in ES5: a TV's
- * WebView can be years behind.
+ * Written in ES5 and plain ASCII, because a TV's WebView can be years behind.
  */
-(function () {
+
+/** `window` is the frame to work, not always the one this runs in; `port` leads to the app. */
+function movwayBridge(window, port) {
   "use strict";
-  var port = window.MovwayTv;
-  if (!port || window.__movwayPlayer) return;
-  Object.defineProperty(window, "__movwayPlayer", { value: true });
+  var document = window.document;
 
   var video = null;
   /** Fill the screen with the picture alone, as Android's own player would. */
@@ -31,15 +30,19 @@
   var lastSent = "";
   var ticks = 0;
 
-  function send(message) {
+  function sendText(text) {
     try {
-      port.postMessage(JSON.stringify(message));
+      port.postMessage(text);
     } catch (e) {
       /* The activity has gone. */
     }
   }
 
-  // ── Finding the film ──────────────────────────────────────────────────────
+  function send(message) {
+    sendText(JSON.stringify(message));
+  }
+
+  // -- Finding the film --------------------------------------------------------
 
   function deepVideos(root, found) {
     var all = root.querySelectorAll("*");
@@ -81,7 +84,7 @@
     return best;
   }
 
-  // ── The picture, and nothing else ─────────────────────────────────────────
+  // -- The picture, and nothing else -------------------------------------------
 
   var COVER = {
     position: "fixed", left: "0", top: "0", right: "auto", bottom: "auto",
@@ -116,7 +119,7 @@
     coveredStyle = null;
   }
 
-  // ── Subtitles the video itself carries ────────────────────────────────────
+  // -- Subtitles the video itself carries --------------------------------------
 
   function tracks() {
     var out = [];
@@ -155,7 +158,7 @@
     }
   }
 
-  // ── Reporting ─────────────────────────────────────────────────────────────
+  // -- Reporting ---------------------------------------------------------------
 
   function buffered(v) {
     for (var i = 0; i < v.buffered.length; i++) {
@@ -183,7 +186,7 @@
     // paused film can be told from a frame that has gone.
     if (message === lastSent && ticks % 4) return;
     lastSent = message;
-    port.postMessage(message);
+    sendText(message);
   }
 
   var EVENTS = ["play", "playing", "pause", "seeking", "seeked", "waiting", "ended", "durationchange", "canplay", "error"];
@@ -249,12 +252,12 @@
     if (asked && asked.catch) asked.catch(function () {});
   }
 
-  // ── What the remote asks for ──────────────────────────────────────────────
+  // -- What the remote asks for ------------------------------------------------
 
-  port.onmessage = function (event) {
+  function obey(text) {
     var m;
     try {
-      m = JSON.parse(event.data);
+      m = JSON.parse(text);
     } catch (e) {
       return;
     }
@@ -283,7 +286,7 @@
       }
     }
     tick();
-  };
+  }
 
   function tick() {
     ticks++;
@@ -295,6 +298,15 @@
     report();
   }
 
-  send({ t: "hello" });
+  port.onmessage = function (event) {
+    obey(event.data);
+  };
+  send({ t: "hello", outer: window === window.top || !/^http/.test(document.URL) });
   window.setInterval(tick, 500);
-})();
+}
+
+// WebView 101 and later run this in every frame, with the channel beside it.
+if (window.MovwayTv && window.MovwayTv.postMessage && !window.__movwayPlayer) {
+  Object.defineProperty(window, "__movwayPlayer", { value: true });
+  movwayBridge(window, window.MovwayTv);
+}

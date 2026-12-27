@@ -59,6 +59,8 @@ public final class PlayerActivity extends FragmentActivity
     private static final long FOUND_TIMEOUT_MS = 40_000;
     /** A page that waits for a click is shown after this long, pointer ready. */
     private static final long CLICK_WAIT_MS = 5_000;
+    /** A page the controls have not found their way into by now is shown as it is. */
+    private static final long REACH_WAIT_MS = 20_000;
     private static final long REPORT_EVERY_MS = 15_000;
     private static final int NEXT_IN_SECONDS = 10;
     /** Shorter than this is an advert that ended, not the film. */
@@ -216,7 +218,10 @@ public final class PlayerActivity extends FragmentActivity
     @Override
     protected void onStart() {
         super.onStart();
-        if (stage != null) stage.onResume();
+        if (stage == null) return;
+        stage.onResume();
+        // A slow page may have been frozen before it heard the pause that went with leaving.
+        if (player != null && !player.getPlayWhenReady()) player.pause();
     }
 
     @Override
@@ -316,6 +321,7 @@ public final class PlayerActivity extends FragmentActivity
         skipBar.setVisibility(View.GONE);
         handler.removeCallbacks(giveUp);
         handler.removeCallbacks(offerPointer);
+        handler.removeCallbacks(showUnreached);
         controls.hideControlsOverlay(false);
 
         ((TextView) findViewById(R.id.player_title)).setText(request.title);
@@ -346,15 +352,23 @@ public final class PlayerActivity extends FragmentActivity
         if (from == null || status.getText().length() == 0) status.setText("Starting on " + source.name);
         page.opening(index, positionMs);
         stage.load(source, positionMs, languages);
-        if (!WebStage.canControl()) {
-            // Too old a WebView to work the page from outside: show it as it is.
-            handler.postDelayed(offerPointer, CLICK_WAIT_MS);
-        } else if (source.needsClick) {
+        if (source.needsClick) {
             handler.postDelayed(offerPointer, CLICK_WAIT_MS);
         } else {
             handler.postDelayed(giveUp, START_TIMEOUT_MS);
+            handler.postDelayed(showUnreached, REACH_WAIT_MS);
         }
     }
+
+    /**
+     * The film may well be playing behind the loading screen of a page the
+     * controls cannot get into. Seen and clicked beats not seen.
+     */
+    private final Runnable showUnreached = () -> {
+        if (started || stage == null || stage.hasReachedPage() || hasFailed()) return;
+        handler.removeCallbacks(this.giveUp);
+        this.offerPointer.run();
+    };
 
     /** The source showed nothing. Try the next, unless the viewer picked this one. */
     private final Runnable giveUp = () -> {
@@ -386,6 +400,7 @@ public final class PlayerActivity extends FragmentActivity
     private void fail(String why) {
         handler.removeCallbacks(giveUp);
         handler.removeCallbacks(offerPointer);
+        handler.removeCallbacks(showUnreached);
         if (stage != null) stage.close();
         leavePointer();
         loading.setAlpha(1);
@@ -407,6 +422,7 @@ public final class PlayerActivity extends FragmentActivity
         started = true;
         handler.removeCallbacks(giveUp);
         handler.removeCallbacks(offerPointer);
+        handler.removeCallbacks(showUnreached);
         if (pointerOffered) leavePointer();
         loading.animate().alpha(0).setDuration(250).withEndAction(() -> loading.setVisibility(View.GONE)).start();
         status.setText("");
@@ -738,6 +754,19 @@ public final class PlayerActivity extends FragmentActivity
 
     // ── The remote ───────────────────────────────────────────────────────────
 
+    /**
+     * Android can take a new window to be worked by touch, and then uses up the
+     * first press of OK or an arrow on finding out that it is not.
+     */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        View root = getWindow().getDecorView();
+        if (!hasFocus || !root.isInTouchMode()) return;
+        View focused = getCurrentFocus();
+        (focused == null ? root : focused).requestFocusFromTouch();
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (request == null || closed) return super.dispatchKeyEvent(event);
@@ -802,8 +831,7 @@ public final class PlayerActivity extends FragmentActivity
                     if (skip.isOpen()) {
                         commitSkip();
                     } else {
-                        if (player.isPlaying()) player.pause();
-                        else player.play();
+                        playOrPause();
                         controls.showControlsOverlay(true);
                     }
                 }
@@ -857,8 +885,7 @@ public final class PlayerActivity extends FragmentActivity
             case KeyEvent.KEYCODE_HEADSETHOOK:
             case KeyEvent.KEYCODE_SPACE:
                 if (first && started) {
-                    if (player.getPlayWhenReady()) player.pause();
-                    else player.play();
+                    playOrPause();
                     showControlsIfFree();
                 }
                 return true;
@@ -894,6 +921,12 @@ public final class PlayerActivity extends FragmentActivity
             default:
                 return false;
         }
+    }
+
+    /** Goes by what the film is meant to be doing: one waiting for data is not moving, but OK should still pause it. */
+    private void playOrPause() {
+        if (player.getPlayWhenReady()) player.pause();
+        else player.play();
     }
 
     private void showControlsIfFree() {

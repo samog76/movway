@@ -5,7 +5,7 @@ const TMDB_API_KEY =
   "2dca580c2a14b55200e784d157207b4d";
 const BASE = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
-const VIDCORE_BASE = "https://vidcore.io";
+const VIDCORE_BASE = "https://vidcore.to";
 const DEFAULT_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 export const img = (path: string | null, size = "w500") =>
@@ -13,7 +13,8 @@ export const img = (path: string | null, size = "w500") =>
     ? `${IMG}/${size}${path}`
     : DEFAULT_IMAGE;
 
-export const backdrop = (path: string | null) => img(path, "original");
+/** The original can be a 4K picture. A TV draws its screens at 1080p and is slow to unpack one that size. */
+export const backdrop = (path: string | null, forTv = false) => img(path, forTv ? "w1280" : "original");
 
 /**
  * On Android the app is served from `https://localhost`, so every TMDB call is

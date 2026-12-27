@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Captions, Loader2, Play, Plus, RotateCcw, Server, Star } from "lucide-react";
@@ -41,6 +42,7 @@ import { registerBackInterceptor } from "@/lib/backHandler";
 import { TitleArt } from "@/components/HeroSection";
 import FaultReport from "@/components/FaultReport";
 import TvPicker from "@/components/TvPicker";
+import TvSlide from "@/components/TvSlide";
 
 const duration = (minutes: number) =>
   minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
@@ -193,7 +195,7 @@ export default function TvTitlePage() {
       const result = await playOnTv({
         entry: entryFor(parts[index]),
         title,
-        art: backdrop(details.backdrop_path),
+        art: backdrop(details.backdrop_path, true),
         parts,
         index,
         position: at,
@@ -263,7 +265,7 @@ export default function TvTitlePage() {
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-screen overflow-hidden">
         {details?.backdrop_path && (
           <img
-            src={backdrop(details.backdrop_path)}
+            src={backdrop(details.backdrop_path, true)}
             alt=""
             className="absolute right-0 top-0 h-full w-[84%] animate-hero-fade object-cover object-top"
           />
@@ -358,67 +360,71 @@ export default function TvTitlePage() {
         <section data-tv-pin="section" className="relative">
           {seasons.length > 1 ? (
             <div data-tv-row="seasons" role="tablist" className="tv-safe scrollbar-hide flex gap-2 overflow-x-auto py-2">
-              {seasons.map((s) => (
-                <button
-                  key={s.season_number}
-                  type="button"
-                  role="tab"
-                  aria-selected={s.season_number === season}
-                  onFocus={() => restOnSeason(s.season_number)}
-                  onClick={() => setSeason(s.season_number)}
-                  className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium focus-visible:bg-white focus-visible:text-black ${
-                    s.season_number === season ? "bg-white/20 text-white" : "text-white/60"
-                  }`}
-                >
-                  {s.season_number === 0 ? "Specials" : `Season ${s.season_number}`}
-                </button>
-              ))}
+              <TvSlide>
+                {seasons.map((s) => (
+                  <button
+                    key={s.season_number}
+                    type="button"
+                    role="tab"
+                    aria-selected={s.season_number === season}
+                    onFocus={() => restOnSeason(s.season_number)}
+                    onClick={() => setSeason(s.season_number)}
+                    className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium focus-visible:bg-white focus-visible:text-black ${
+                      s.season_number === season ? "bg-white/20 text-white" : "text-white/60"
+                    }`}
+                  >
+                    {s.season_number === 0 ? "Specials" : `Season ${s.season_number}`}
+                  </button>
+                ))}
+              </TvSlide>
             </div>
           ) : (
             <h2 className="tv-safe pb-1 text-xl font-semibold text-white">Episodes</h2>
           )}
 
           <div key={season} data-tv-row={`episodes-${season}`} className="tv-safe tv-rail scrollbar-hide flex overflow-x-auto">
-            {loadingSeason
-              ? Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="aspect-video w-[13.5rem] shrink-0 animate-pulse rounded-lg bg-card" />
-                ))
-              : shown?.episodes.map((ep) => {
-                  const here = saved?.season === ep.season_number && saved.episode === ep.episode_number;
-                  const aired = hasAired(ep);
-                  return (
-                    <div key={ep.id} className="w-[13.5rem] shrink-0">
-                      <button
-                        type="button"
-                        disabled={!aired}
-                        aria-current={here}
-                        aria-label={`Episode ${ep.episode_number}, ${ep.name}`}
-                        onClick={() =>
-                          void play(
-                            { season: ep.season_number, episode: ep.episode_number },
-                            here && resuming ? position : 0
-                          )
-                        }
-                        className="relative block aspect-video w-full overflow-hidden rounded-lg bg-card transition-transform focus-visible:scale-[1.04] disabled:opacity-45"
-                      >
-                        {ep.still_path && (
-                          <img src={img(ep.still_path, "w300")} alt="" decoding="async" className="h-full w-full object-cover" />
-                        )}
-                        {here && watchedShare(saved) ? (
-                          <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/30">
-                            <span className="block h-full bg-white" style={{ width: `${(watchedShare(saved) ?? 0) * 100}%` }} />
-                          </span>
-                        ) : null}
-                      </button>
-                      <p className="mt-2.5 truncate text-[14px] font-semibold text-white">
-                        {ep.episode_number}. {ep.name || `Episode ${ep.episode_number}`}
-                      </p>
-                      <p className="mt-0.5 text-[12px] text-white/50">
-                        {!aired && ep.air_date ? `Airs ${shortDate(ep.air_date)}` : ep.runtime ? `${ep.runtime} min` : "\u00a0"}
-                      </p>
-                    </div>
-                  );
-                })}
+            <TvSlide>
+              {loadingSeason
+                ? Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="aspect-video w-[13.5rem] shrink-0 animate-pulse rounded-lg bg-card" />
+                  ))
+                : shown?.episodes.map((ep) => {
+                    const here = saved?.season === ep.season_number && saved.episode === ep.episode_number;
+                    const aired = hasAired(ep);
+                    return (
+                      <div key={ep.id} className="w-[13.5rem] shrink-0">
+                        <button
+                          type="button"
+                          disabled={!aired}
+                          aria-current={here}
+                          aria-label={`Episode ${ep.episode_number}, ${ep.name}`}
+                          onClick={() =>
+                            void play(
+                              { season: ep.season_number, episode: ep.episode_number },
+                              here && resuming ? position : 0
+                            )
+                          }
+                          className="relative block aspect-video w-full overflow-hidden rounded-lg bg-card transition-transform focus-visible:scale-[1.04] disabled:opacity-45"
+                        >
+                          {ep.still_path && (
+                            <img src={img(ep.still_path, "w300")} alt="" decoding="async" className="h-full w-full object-cover" />
+                          )}
+                          {here && watchedShare(saved) ? (
+                            <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/30">
+                              <span className="block h-full bg-white" style={{ width: `${(watchedShare(saved) ?? 0) * 100}%` }} />
+                            </span>
+                          ) : null}
+                        </button>
+                        <p className="mt-2.5 truncate text-[14px] font-semibold text-white">
+                          {ep.episode_number}. {ep.name || `Episode ${ep.episode_number}`}
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-white/50">
+                          {!aired && ep.air_date ? `Airs ${shortDate(ep.air_date)}` : ep.runtime ? `${ep.runtime} min` : "\u00a0"}
+                        </p>
+                      </div>
+                    );
+                  })}
+            </TvSlide>
           </div>
         </section>
       )}
@@ -428,24 +434,26 @@ export default function TvTitlePage() {
         <section data-tv-pin="section" className={`relative ${isSeries ? "mt-9" : ""}`}>
           <h2 className="tv-safe pb-1 text-xl font-semibold text-white">Cast</h2>
           <div data-tv-row="cast" className="tv-safe tv-rail scrollbar-hide flex overflow-x-auto">
-            {cast.map((member) => (
-              <div key={member.id} className="w-[6.6rem] shrink-0 text-center">
-                <div
-                  tabIndex={0}
-                  role="img"
-                  aria-label={`${member.name}, ${member.character}`}
-                  className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-full bg-card text-2xl font-semibold text-white/50"
-                >
-                  {member.profile_path ? (
-                    <img src={img(member.profile_path, "w185")} alt="" decoding="async" className="h-full w-full object-cover" />
-                  ) : (
-                    member.name.charAt(0)
-                  )}
+            <TvSlide>
+              {cast.map((member) => (
+                <div key={member.id} className="w-[6.6rem] shrink-0 text-center">
+                  <div
+                    tabIndex={0}
+                    role="img"
+                    aria-label={`${member.name}, ${member.character}`}
+                    className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-full bg-card text-2xl font-semibold text-white/50"
+                  >
+                    {member.profile_path ? (
+                      <img src={img(member.profile_path, "w185")} alt="" decoding="async" className="h-full w-full object-cover" />
+                    ) : (
+                      member.name.charAt(0)
+                    )}
+                  </div>
+                  <p className="mt-2.5 truncate text-[13px] font-semibold text-white">{member.name}</p>
+                  <p className="mt-0.5 truncate text-[12px] text-white/50">{member.character || "\u00a0"}</p>
                 </div>
-                <p className="mt-2.5 truncate text-[13px] font-semibold text-white">{member.name}</p>
-                <p className="mt-0.5 truncate text-[12px] text-white/50">{member.character || "\u00a0"}</p>
-              </div>
-            ))}
+              ))}
+            </TvSlide>
           </div>
         </section>
       )}
@@ -512,7 +520,7 @@ function FrameStandIn({
       window.removeEventListener("keydown", onKey);
     };
   }, []);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[70] bg-black">
       <iframe
         src={url}
@@ -523,6 +531,7 @@ function FrameStandIn({
         referrerPolicy="origin"
         className="h-full w-full border-0"
       />
-    </div>
+    </div>,
+    document.body
   );
 }

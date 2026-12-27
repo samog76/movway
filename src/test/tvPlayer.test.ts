@@ -57,6 +57,12 @@ describe("asking for a subtitle language", () => {
 });
 
 describe("the address given to the TV player", () => {
+  it("says which source keeps its film in another site's page", async () => {
+    await playOnTv(options());
+    const { sources } = native.play.mock.calls[0][0].items[0];
+    expect(sources.filter((s: { nested: boolean }) => s.nested).map((s: { id: string }) => s.id)).toEqual(["vidsrc"]);
+  });
+
   it("never lets a source move on to the next episode by itself", () => {
     for (const p of VIDEO_PROVIDERS) {
       const url = new URL(sourceUrl(p, 70523, { season: 1, episode: 2, label: "" }, ""));

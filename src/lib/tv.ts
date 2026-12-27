@@ -128,7 +128,7 @@ function move(dir: Direction, held: boolean): boolean {
   }
   const target = neighbour(active, dir, held);
   if (!target) return readOn(active, dir);
-  reveal(target);
+  reveal(target, held ? "steady" : "settle");
   return true;
 }
 
@@ -227,7 +227,9 @@ function onKeyDown(event: KeyboardEvent) {
   event.preventDefault();
 
   const now = performance.now();
-  if (event.repeat && now - lastMoveAt < HELD_STEP[dir]) return;
+  // Repeats come 50 ms apart, give or take. One a hair early still counts, or
+  // the step it belongs to would come a whole repeat late, and the next on time.
+  if (event.repeat && now - lastMoveAt < HELD_STEP[dir] - 20) return;
   const moved = move(dir, event.repeat);
   if (moved) lastMoveAt = now;
   recordKey(event, moved);
@@ -260,7 +262,7 @@ const nothingFocused = () => {
 export function focusFirstInMain(): boolean {
   const target = landingControl();
   if (!target) return false;
-  reveal(target, true);
+  reveal(target, "instant");
   return document.activeElement === target;
 }
 
@@ -287,7 +289,7 @@ function settle(returning: boolean) {
 
     const back = returning ? rememberedControl() : null;
     if (back) {
-      reveal(back, true);
+      reveal(back, "instant");
       settling = 0;
       return;
     }
@@ -296,12 +298,12 @@ function settle(returning: boolean) {
     const target = landingControl();
     const named = target?.hasAttribute("data-tv-autofocus");
     if (target && named && (!returning || waited > patience)) {
-      reveal(target, true);
+      reveal(target, "instant");
       settling = 0;
       return;
     }
     if (target && !standingIn && waited > patience) {
-      reveal(target, true);
+      reveal(target, "instant");
       standingIn = true;
     }
     if (waited < 15000) window.setTimeout(attempt, standingIn ? 200 : 60);

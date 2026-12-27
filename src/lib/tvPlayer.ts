@@ -20,6 +20,7 @@ interface NativeSource {
   sandbox: string;
   auto: boolean;
   needsClick: boolean;
+  nested: boolean;
 }
 
 /** A film, or one episode of a series. */
@@ -99,6 +100,7 @@ const nativeSources = (tmdbId: number, part: TvPart, subtitle: string): NativeSo
     auto: p.autoFallback,
     // A source that never reports is a page with its own play button in front.
     needsClick: p.reportsPlayback === false,
+    nested: !!p.nestsPlayer,
   }));
 
 export interface TvPlayOptions {

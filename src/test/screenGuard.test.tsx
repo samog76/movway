@@ -16,7 +16,7 @@ function mount(over: Partial<React.ComponentProps<typeof GuardedEmbedPlayer>> = 
   const playback: Playback = { position: 120, duration: 8880, reported: true };
   const utils = render(
     <GuardedEmbedPlayer
-      embedUrl="https://vidcore.io/movie/27205?autoPlay=true"
+      embedUrl="https://vidcore.to/movie/27205?autoPlay=true"
       frameKey="vidcore|1"
       liftKey="vidcore|movie|27205"
       title="Inception"

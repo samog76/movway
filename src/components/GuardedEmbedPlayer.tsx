@@ -152,9 +152,11 @@ export default function GuardedEmbedPlayer({
     };
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    document.documentElement.toggleAttribute("data-filled", true); // see index.css
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = overflow;
+      document.documentElement.toggleAttribute("data-filled", false);
       window.removeEventListener("keydown", onKey);
     };
   }, [expanded]);

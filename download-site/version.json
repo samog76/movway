@@ -1,7 +1,7 @@
 {
-  "version": "2.0.0",
-  "versionCode": 22,
+  "version": "2.0.1",
+  "versionCode": 23,
   "apk": "https://raw.githubusercontent.com/samog76/movway/main/download-site/movway.apk",
-  "sha256": "52238d8f58d5aaaa93e7a4a8e1d5909337b8315cf21d8939c5d87522202bc677",
-  "size": 7870257
+  "sha256": "1258ffee226b5ea6065563482e5d1dc38062ed99f49ae60adc387d734d289c59",
+  "size": 7875626
 }

@@ -179,6 +179,23 @@
     scroll-behavior: auto;
   }
 
+  /* What lib/tvGlide.ts slides: the page, and the cards of each row. Each is
+     drawn once onto a surface of its own, so moving it costs the TV nothing but
+     moving it. A player filling the screen has to be out of that, because
+     "fixed" inside a moving thing means fixed to it. */
+  html.tv:not([data-filled]) [data-tv-slide] {
+    will-change: transform;
+  }
+  html.tv [data-tv-row] [data-tv-slide] {
+    display: flex;
+    flex: none;
+    gap: inherit;
+  }
+  /* Solid, so that nothing behind it is drawn and blended with it every frame. */
+  html.tv [data-focus-zone="main"] {
+    background: hsl(var(--background));
+  }
+
   html.tv .tv-safe {
     padding-left: var(--tv-x);
     padding-right: var(--tv-x);
@@ -189,11 +206,22 @@
     outline: 0.2rem solid hsl(0 0% 100%);
     outline-offset: 0.18rem;
   }
+  /* Outlines only learned to follow rounded corners in Chromium 94, and many
+     TVs are older than that; a shadow always has. The condition is a stand-in:
+     that property arrived in the same version. */
+  @supports not (scrollbar-gutter: stable) {
+    html.tv :focus-visible {
+      outline: none;
+      box-shadow:
+        0 0 0 0.18rem hsl(var(--background)),
+        0 0 0 0.38rem hsl(0 0% 100%);
+    }
+  }
 
   /* ── Rows ──
      Clipped sideways by their own scrolling, so they carry room above and
      below for the highlighted card to grow into, and give it back as margin.
-     Snapping would drag a glide to the nearest card on every frame. */
+     Snapping would pull a card off the place it was brought to. */
   html.tv [data-tv-row] {
     position: relative;
     scroll-snap-type: none;
@@ -206,10 +234,11 @@
     margin-top: -0.35rem;
     margin-bottom: -1rem;
   }
-  /* The last card may rest away from the edge, like every other card. */
+  /* The last card may rest away from the edge, like every other card. Older
+     WebViews leave the padding at that end out of what can be scrolled. */
   html.tv .tv-rail::after {
     content: "";
-    flex: 0 0 1px;
+    flex: 0 0 var(--tv-x);
   }
   html.tv .poster-slot {
     width: 7.75rem;
@@ -252,6 +281,23 @@
   }
 
   /* ── Performance ── */
+
+  /* Soft shadows are drawn anew with every card that changes, and on this
+     ground they cannot be seen from a sofa. */
+  html.tv .drop-shadow-md {
+    filter: none;
+  }
+  html.tv [data-tv-row] .shadow-lg:not(:focus-visible) {
+    box-shadow: none;
+  }
+  /* A card that eases in and out of its highlight takes four more surfaces and
+     as many redraws of the page, right when the page is moving. The movement
+     is what the eye follows; the highlight can simply be there. */
+  html.tv [data-tv-row] [data-tv-slide] *,
+  html.tv [data-tv-grid] *,
+  html.tv header[data-focus-edge="top"] * {
+    transition: none;
+  }
 
   /* Frosted glass over moving art is the most expensive effect in the UI and
      reads as a flat tint from across a room. Give the TV the tint alone. */
