@@ -68,6 +68,7 @@ export interface Telemetry {
  * the scrub bar at random.
  */
 export function parseTelemetry(data: unknown): Telemetry | null {
+  if (typeof data === "string") return parseTextTelemetry(data);
   if (!data || typeof data !== "object") return null;
   const msg = data as Record<string, unknown>;
 
@@ -95,6 +96,24 @@ export function parseTelemetry(data: unknown): Telemetry | null {
   if (currentTime === undefined && duration === undefined && !known) return null;
 
   return { event: known ? event : undefined, currentTime, duration };
+}
+
+/**
+ * Videasy posts its position as JSON text, with names of its own:
+ *   {"id", "type", "progress": percent, "timestamp": seconds, "duration": seconds}
+ * All three numbers are required, since a `timestamp` alone is usually a clock.
+ */
+function parseTextTelemetry(text: string): Telemetry | null {
+  let msg: Record<string, unknown> | null;
+  try {
+    msg = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const currentTime = num(msg?.timestamp);
+  const duration = num(msg?.duration);
+  if (num(msg?.progress) === undefined || currentTime === undefined || duration === undefined) return null;
+  return { event: undefined, currentTime, duration };
 }
 
 /** mm:ss, or h:mm:ss once a title runs past an hour. */

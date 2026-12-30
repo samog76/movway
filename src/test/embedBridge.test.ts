@@ -28,6 +28,8 @@ describe("reading VixSrc telemetry", () => {
   it("ignores messages that carry no playback", () => {
     expect(parseTelemetry({ type: "ANALYTICS", id: 5 })).toBeNull();
     expect(parseTelemetry("hello")).toBeNull();
+    expect(parseTelemetry("null")).toBeNull();
+    expect(parseTelemetry(JSON.stringify({ type: "ping", timestamp: 1798632181 }))).toBeNull();
     expect(parseTelemetry(null)).toBeNull();
   });
 });
@@ -79,6 +81,13 @@ describe("reading VidAPI telemetry", () => {
 
   it("ignores a status it does not know rather than inventing one", () => {
     expect(parseTelemetry({ type: "PLAYER_EVENT", data: { player_status: "buffering" } })).toBeNull();
+  });
+});
+
+describe("Videasy's messages", () => {
+  it("reads the position out of its JSON text", () => {
+    const text = JSON.stringify({ id: 299534, type: "movie", progress: 1.2, timestamp: 130.5, duration: 10860 });
+    expect(parseTelemetry(text)).toEqual({ event: undefined, currentTime: 130.5, duration: 10860 });
   });
 });
 

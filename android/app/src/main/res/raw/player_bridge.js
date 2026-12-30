@@ -305,8 +305,50 @@ function movwayBridge(window, port) {
   window.setInterval(tick, 500);
 }
 
-// WebView 101 and later run this in every frame, with the channel beside it.
+/**
+ * Videasy's page calls four of the browser's own functions that a TV's WebView
+ * may be too old to have: the newest came with version 116. Without them it
+ * stays blank or never finds a film. Each is supplied only where it is missing.
+ */
+function fillGaps() {
+  "use strict";
+  if (!Object.hasOwn) {
+    Object.hasOwn = function (object, key) {
+      return Object.prototype.hasOwnProperty.call(object, key);
+    };
+  }
+  if (!window.structuredClone) {
+    window.structuredClone = function (value) {
+      return value instanceof Date ? new Date(value.getTime()) : JSON.parse(JSON.stringify(value));
+    };
+  }
+  if (!AbortSignal.timeout) {
+    AbortSignal.timeout = function (ms) {
+      var control = new AbortController();
+      window.setTimeout(function () {
+        control.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      }, ms);
+      return control.signal;
+    };
+  }
+  if (!AbortSignal.any) {
+    AbortSignal.any = function (signals) {
+      var control = new AbortController();
+      Array.prototype.forEach.call(signals, function (signal) {
+        function stop() {
+          control.abort(signal.reason);
+        }
+        if (signal.aborted) stop();
+        else signal.addEventListener("abort", stop, { once: true });
+      });
+      return control.signal;
+    };
+  }
+}
+
+// WebView 85 and later run this in every frame, with the channel beside it.
 if (window.MovwayTv && window.MovwayTv.postMessage && !window.__movwayPlayer) {
   Object.defineProperty(window, "__movwayPlayer", { value: true });
+  if (window.location.hostname === "player.videasy.org") fillGaps();
   movwayBridge(window, window.MovwayTv);
 }

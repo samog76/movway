@@ -209,6 +209,29 @@ const vidmarioUrl = (path: string, opts: { autonext?: boolean } = {}): string =>
 };
 
 /**
+ * Videasy (https://videasy.org/docs, read 2026-12-30), which calls itself an
+ * independent revival of the older player of that name: TMDB ids bare;
+ * `progress` is the start in seconds, `color` the accent, and `autoplay` is on
+ * unless refused. It posts its position as JSON text rather than an object
+ * (see parseTelemetry).
+ *
+ * Measured the same day from the development network: "No playable source" for
+ * every title tried, its own example included, because the server it asks for
+ * streams answered 500. Its built-in demo film plays. It has no ad scripts in
+ * its code and loads in a sandboxed frame. Offered by hand only until it is
+ * seen playing a title.
+ */
+const videasyUrl = (path: string, opts: ProviderBuildOptions): string => {
+  const url = new URL(`https://player.videasy.org/${path}`);
+  url.searchParams.set("autoplay", "true");
+  url.searchParams.set("color", ACCENT);
+  if (opts.startAt && opts.startAt > 0) {
+    url.searchParams.set("progress", String(Math.round(opts.startAt)));
+  }
+  return url.toString();
+};
+
+/**
  * vidsrc.mov first, by the owner's choice, then VixSrc and the others behind
  * it.
  *
@@ -329,6 +352,19 @@ const ALL_PROVIDERS: VideoProvider[] = [
     origin: "https://player.vidmario.net",
     buildMovieUrl: (id) => vidmarioUrl(`movie/${id}`),
     buildTVUrl: (id, season, episode) => vidmarioUrl(`tv/${id}/${season}/${episode}`, { autonext: true }),
+  },
+  {
+    id: "videasy",
+    // Offered, not auto-selected: never seen playing a title yet (see videasyUrl).
+    autoFallback: false,
+    name: "Videasy",
+    supportsSubtitles: false,
+    supportsStartAt: true,
+    startParam: "progress",
+    sandbox: NO_POPUPS_SANDBOX,
+    origin: "https://player.videasy.org",
+    buildMovieUrl: (id, opts = {}) => videasyUrl(`movie/${id}`, opts),
+    buildTVUrl: (id, season, episode, opts = {}) => videasyUrl(`tv/${id}/${season}/${episode}`, opts),
   },
 ];
 

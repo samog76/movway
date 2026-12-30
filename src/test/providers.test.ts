@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   VIDEO_PROVIDERS,
@@ -13,7 +14,7 @@ beforeEach(() => window.localStorage.clear());
 
 describe("providers registry", () => {
   it("leads with vidsrc.mov and keeps somewhere to fall back to", () => {
-    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vidzee", "anyembed", "vixsrc", "vidlink", "vidcore", "vidapi", "vidmario"]);
+    expect(VIDEO_PROVIDERS.map((p) => p.id)).toEqual(["vidsrc", "vidzee", "anyembed", "vixsrc", "vidlink", "vidcore", "vidapi", "vidmario", "videasy"]);
     expect(DEFAULT_PROVIDER_ID).toBe("vidsrc");
   });
 
@@ -233,7 +234,7 @@ describe("sandboxed sources", () => {
 
   it("never lets a sandboxed frame open windows or leave the page", () => {
     const boxed = VIDEO_PROVIDERS.filter((p) => p.sandbox !== undefined);
-    expect(boxed.map((p) => p.id)).toEqual(["vidzee", "anyembed"]);
+    expect(boxed.map((p) => p.id)).toEqual(["vidzee", "anyembed", "videasy"]);
     for (const p of boxed) expect(p.sandbox).not.toMatch(/allow-popups|allow-top-navigation/);
   });
 
@@ -263,6 +264,38 @@ describe("VidMario", () => {
     expect(vidmario.autoFallback).toBe(false);
     expect(vidmario.origin).toBe("https://player.vidmario.net");
     for (const p of VIDEO_PROVIDERS) expect(nextProviderId(p.id)).not.toBe("vidmario");
+  });
+});
+
+describe("Videasy", () => {
+  const videasy = getProvider("videasy");
+
+  it("builds the documented player urls, with the start as `progress`", () => {
+    const movie = new URL(videasy.buildMovieUrl(27205, { startAt: 90.6 }));
+    expect(movie.origin + movie.pathname).toBe("https://player.videasy.org/movie/27205");
+    expect(movie.searchParams.get("progress")).toBe("91");
+    expect(movie.searchParams.get("color")).toMatch(/^[0-9A-Fa-f]{6}$/);
+    const tv = new URL(videasy.buildTVUrl(1396, 2, 5));
+    expect(tv.pathname).toBe("/tv/1396/2/5");
+    expect(tv.searchParams.has("progress")).toBe(false);
+    expect(videasy.startParam).toBe("progress");
+  });
+
+  it("cannot open pop-ups, and is offered by hand only", () => {
+    expect(videasy.sandbox).toBeTruthy();
+    expect(videasy.sandbox).not.toMatch(/popups|top-navigation/);
+    for (const p of VIDEO_PROVIDERS) expect(nextProviderId(p.id)).not.toBe("videasy");
+  });
+});
+
+describe("the sources each build offers", () => {
+  const listed = (text: string) => /VITE_SOURCES *= *"?([a-z,]+)/.exec(text)?.[1].split(",");
+
+  it("adds VidMario and Videasy to the TV app only", () => {
+    const tv = listed(JSON.parse(readFileSync("package.json", "utf8")).scripts["build:tv"]);
+    expect(tv).toEqual(["vidcore", "vidzee", "vidsrc", "vidmario", "videasy"]);
+    expect(pickSources(tv!.join(",")).map((p) => p.id)).toEqual(tv);
+    expect(listed(readFileSync("netlify.toml", "utf8"))).toEqual(["vidcore", "vidzee", "vidsrc"]);
   });
 });
 

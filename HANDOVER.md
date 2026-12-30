@@ -3,7 +3,7 @@
 Everything a fresh session needs to pick this up: what the app is, what was built,
 what was proven impossible and why, and the one task waiting at the front of the queue.
 
-**State:** v2.0.2 · versionCode 24 · 229 web tests and 19 Android tests passing
+**State:** v2.0.3 · versionCode 25 · 233 web tests and 19 Android tests passing
 
 ---
 
@@ -170,7 +170,7 @@ click, a source that has moved, a page that never starts, subtitles, next
 episode, media keys, Home and back. VidSrc opens and is reached, but its picture
 was not seen: the emulator's processor gets one byte of the sound's header wrong
 (`ff` for `10`), which a real Chromium 90 does not. VidSrc's controls do work on
-the owner's TV. Not seen: 2.0.2 on any real television.
+the owner's TV. Not seen: 2.0.2 or 2.0.3 on any real television.
 
 ## 4. The one task outstanding
 
@@ -534,14 +534,38 @@ Code: `src/lib/partyCall.ts`, `src/hooks/usePartyCall.ts`,
 
 ## 6f. What the main website offers (2026-12-25)
 
-`netlify.toml` holds the main site's settings; staging's are in Vercel and the TV
-app has none. `VITE_SOURCES` limits it to VidCore (screen guard), VidZee
+`netlify.toml` holds the main site's settings, staging's are in Vercel, and the TV
+app's are in the `build:tv` script (§6g). `VITE_SOURCES` limits it to VidCore (screen guard), VidZee
 (sandboxed) and VidSrc, tried in that order. VidSrc is the only one that still
 opens ads on click. The other sources remain in `src/lib/providers.ts`: add an id
 to the list to bring one back.
 
 VidCore moved from `vidcore.io` to `vidcore.to`. Movway only listens to messages
 from the address a source is on, so progress and watch party need the new one.
+
+## 6g. VidMario and Videasy, TV app only (2026-12-30)
+
+Both are in `build:tv`'s `VITE_SOURCES`, at the owner's request, and not on the
+website. Neither is ever switched to by itself (`autoFallback: false`), because
+neither has been seen playing a title yet.
+
+- **VidMario** loads and Movway's controls reach its page (WebView 109; the page
+  also runs in Chromium 90). From the development network it stays on "Fetching
+  media" beside a Cloudflare check. No sandbox: it refuses one.
+- **Videasy** is sandboxed and has no ad scripts. Its own visitor check ("Cap")
+  passes only sometimes from the development network, with 401 the rest of the
+  time ("No playable source"). When it passed, the title was found and the
+  controls had its video, but no picture arrived within a minute. On its demo
+  film (`?demo=1`) play, pause, seeking and full screen all work.
+- **Videasy needs functions older WebViews lack** (`Object.hasOwn`,
+  `structuredClone`, `AbortSignal.timeout`, `AbortSignal.any`, the last from
+  116). `fillGaps` in `player_bridge.js` supplies the missing ones on its page
+  only. Without it: blank in Chromium 90, no title found in 109. With it: 97 and
+  109 find titles. In 90 and 92 its check falls back to a slow method and had
+  not finished after a minute.
+- **Videasy is blank on the emulator whatever is done.** Without KVM the emulated
+  processor gets `undefined & 1` wrong (non-zero), which its page depends on.
+  Real browsers of the same version are fine; test it there.
 
 ## 7. Traps that cost real time
 
@@ -604,7 +628,7 @@ in `download-site/index.html`.
 ```bash
 # checks — all must pass before shipping
 npm run typecheck     # tsc -b; plain `npx tsc --noEmit` checks NOTHING here
-npm run test          # 229 tests
+npm run test          # 233 tests
 npm run lint
 npm run build
 
