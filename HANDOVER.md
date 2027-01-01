@@ -502,6 +502,10 @@ and episode changes are followed by everyone; there is a chat beside the video.
 - **Known gap:** VidCore's own auto-next moves to the next episode without
   telling Movway. Use Movway's Next button in a party.
 - Free plan limits: 200 people connected, 100 messages a second, across all rooms.
+- **Kept awake by a job.** Supabase pauses a free project after a week with little
+  database activity, and Realtime does not count. `.github/workflows/keep-party-awake.yml`
+  calls `public.keep_awake()` (returns the time, nothing else) four times a day.
+  GitHub stops such jobs after 60 days without a commit; the Actions tab restarts it.
 - Tested with two browsers over the live room, but with a stand-in for VidCore,
   which refuses the development network.
 
